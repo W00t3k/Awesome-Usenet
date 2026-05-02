@@ -107,8 +107,8 @@ PLEX_BASE_URL=$plex_base_url
 PLEX_TOKEN=$plex_token
 
 # Optional NZBGeek integration
-NZBGEEK_RSS_URL=https://api.nzbgeek.info/rss?t=new_movies&limit=100&r=REMOVED_SECRET
-NZBGEEK_API_KEY=REMOVED_SECRET
+NZBGEEK_RSS_URL=https://api.nzbgeek.info/rss?t=search&cat=2000&apikey={API_KEY}
+NZBGEEK_API_KEY=
 
 # Optional DrunkenSlug integration
 DRUNKENSLUG_BASE_URL=https://drunkenslug.com/api
