@@ -119,7 +119,7 @@ class Settings(BaseSettings):
 
     # mflux local AI poster generation (FLUX on Apple MLX)
     mflux_bin: str = Field(
-        default="/Users/wootock/.venvs/mflux/bin/mflux-generate", alias="MFLUX_BIN"
+        default=str(Path.home() / ".venvs/mflux/bin/mflux-generate"), alias="MFLUX_BIN"
     )
     mflux_model: str = Field(default="schnell", alias="MFLUX_MODEL")
     mflux_steps: int = Field(default=4, alias="MFLUX_STEPS")
