@@ -41,38 +41,32 @@ class EnrichmentService:
         self._error_count = 0
 
     async def enrich_movie(self, title: str, year: int | None) -> bool:
-        """Enrich a single movie with poster, overview, and availability."""
+        """Enrich a single movie with poster, overview, and real usenet availability."""
         try:
-            # Check if already enriched
             cached = self._memory_store.get_movie_cache(title, year)
-            if cached and cached.get("poster_url") and cached.get("overview"):
-                return True  # Already complete
+            # Metadata (poster/overview) is stable, but availability is not: an
+            # upcoming title flips to available once a release lands. So we only
+            # short-circuit when the film is BOTH fully described AND already
+            # confirmed available; otherwise we fall through to re-probe usenet.
+            if cached and cached.get("poster_url") and cached.get("overview") \
+                    and cached.get("available_usenet"):
+                return True
 
-            # Fetch from poster lookup (iTunes/TMDB)
-            info = await self._poster_client.lookup(title, year)
+            poster_url = cached.get("poster_url") if cached else None
+            overview = cached.get("overview") if cached else None
+            genres = cached.get("genres") if cached else None
+            release_date = cached.get("release_date") if cached else None
 
-            poster_url = info.get("poster_url") if info else None
-            overview = info.get("overview") if info else None
-            genres = info.get("genres") if info else None
-            release_date = info.get("release_date") if info else None
+            if not (poster_url and overview):  # only hit the poster API when needed
+                info = await self._poster_client.lookup(title, year)
+                if info:
+                    poster_url = info.get("poster_url") or poster_url
+                    overview = info.get("overview") or overview
+                    genres = info.get("genres") or genres
+                    release_date = info.get("release_date") or release_date
 
-            # Determine availability: assume available if > 6 months old
-            available = False
-            if year:
-                release_year_date = datetime(year, 7, 1)  # Mid-year estimate
-                if datetime.now() - release_year_date > timedelta(days=180):
-                    available = True
+            available = await self._check_available(title, year, release_date)
 
-            # If we have a specific release date, use that
-            if release_date:
-                try:
-                    rd = datetime.fromisoformat(release_date.replace("Z", "+00:00"))
-                    if datetime.now(rd.tzinfo) - rd > timedelta(days=180):
-                        available = True
-                except (ValueError, TypeError):
-                    pass
-
-            # Cache the enriched data
             self._memory_store.set_movie_cache(
                 title=title,
                 year=year,
@@ -90,6 +84,32 @@ class EnrichmentService:
             logger.warning(f"Failed to enrich {title} ({year}): {e}")
             self._error_count += 1
             return False
+
+    async def _check_available(
+        self, title: str, year: int | None, release_date: str | None
+    ) -> bool:
+        """Actually ask the indexer whether the movie is downloadable on usenet.
+
+        Falls back to the old age heuristic only when no indexer is configured, so
+        the badge degrades gracefully instead of always reading "not available".
+        """
+        from app.clients.usenet_client import probe_usenet_available
+
+        probed = await probe_usenet_available(title, year)
+        if probed is not None:
+            return probed
+
+        # No indexer configured — assume available if the film is > 6 months old.
+        if year and datetime.now() - datetime(year, 7, 1) > timedelta(days=180):
+            return True
+        if release_date:
+            try:
+                rd = datetime.fromisoformat(release_date.replace("Z", "+00:00"))
+                if datetime.now(rd.tzinfo) - rd > timedelta(days=180):
+                    return True
+            except (ValueError, TypeError):
+                pass
+        return False
 
     async def enrich_batch(self, movies: list[dict]) -> int:
         """Enrich a batch of movies concurrently."""

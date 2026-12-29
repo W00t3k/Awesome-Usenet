@@ -575,7 +575,9 @@
         if (data.available) {
           providerStatus.classList.add('online');
           providerStatus.classList.remove('offline');
-          providerName.textContent = data.provider === 'groq' ? 'Groq' : data.provider === 'ollama' ? 'Ollama' : 'LLM';
+          const providerLabel = data.provider === 'groq' ? 'Groq' : data.provider === 'ollama' ? 'Ollama' : 'LLM';
+          providerName.textContent = data.model ? data.model : providerLabel;
+          providerName.title = data.model ? providerLabel + ' · ' + data.model : providerLabel;
         } else {
           providerStatus.classList.add('offline');
           providerStatus.classList.remove('online');
@@ -797,32 +799,98 @@
 
       showTyping();
 
+      const body = JSON.stringify({
+        message: text,
+        history: conversationHistory.slice(-10) // Last 10 messages for context
+      });
+
       try {
-        const res = await fetch('/api/chat', {
+        // Stream so words appear as the model produces them instead of after
+        // the whole reply. Movie cards need the finished text, so they arrive
+        // in the closing event.
+        const res = await fetch('/api/chat/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            message: text,
-            history: conversationHistory.slice(-10) // Last 10 messages for context
-          })
+          body
         });
+        if (!res.ok || !res.body) throw new Error('stream unavailable');
 
-        const data = await res.json();
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '', answer = '', msgEl = null, contentEl = null, failed = null;
+
+        const ensureBubble = () => {
+          if (msgEl) return;
+          hideTyping();
+          msgEl = addMessage('assistant', '');
+          contentEl = msgEl.querySelector('.message-content');
+        };
+
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop();
+          for (const frame of frames) {
+            const line = frame.trim();
+            if (!line.startsWith('data:')) continue;
+            let evt;
+            try { evt = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
+            if (evt.error) { failed = evt.error; continue; }
+            if (evt.delta) {
+              ensureBubble();
+              answer += evt.delta;
+              contentEl.innerHTML = formatMessage(answer);
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+            if (evt.done) {
+              ensureBubble();
+              const movies = (evt.movies && evt.movies.length > 0)
+                ? evt.movies
+                : extractMovies(answer);
+              if (movies.length > 0) {
+                const cardsEl = document.createElement('div');
+                cardsEl.className = 'movie-cards';
+                movies.forEach(m => cardsEl.appendChild(createMovieCard(m)));
+                contentEl.appendChild(cardsEl);
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+              }
+            }
+          }
+        }
+
         hideTyping();
-
-        if (data.response) {
-          // Use backend TMDB-resolved movies; fall back to regex extraction
-          const movies = (data.movies && data.movies.length > 0)
-            ? data.movies
-            : extractMovies(data.response);
-          addMessage('assistant', data.response, movies);
-          conversationHistory.push({ role: 'assistant', content: data.response });
+        if (answer.trim()) {
+          conversationHistory.push({ role: 'assistant', content: answer });
         } else {
-          addMessage('assistant', 'Sorry, I encountered an error. Please try again.');
+          addMessage('assistant', failed
+            ? 'Sorry, I encountered an error. Please try again.'
+            : 'Sorry, I encountered an error. Please try again.');
         }
       } catch (err) {
-        hideTyping();
-        addMessage('assistant', 'Connection error. Please check your settings.');
+        // Fall back to the non-streaming endpoint if streaming is unavailable.
+        try {
+          const res = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body
+          });
+          const data = await res.json();
+          hideTyping();
+          if (data.response) {
+            const movies = (data.movies && data.movies.length > 0)
+              ? data.movies
+              : extractMovies(data.response);
+            addMessage('assistant', data.response, movies);
+            conversationHistory.push({ role: 'assistant', content: data.response });
+          } else {
+            addMessage('assistant', 'Sorry, I encountered an error. Please try again.');
+          }
+        } catch (e2) {
+          hideTyping();
+          addMessage('assistant', 'Connection error. Please check your settings.');
+        }
       }
 
       isLoading = false;

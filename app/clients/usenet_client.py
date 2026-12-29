@@ -10,8 +10,61 @@ from app.config import limits
 
 logger = logging.getLogger(__name__)
 
+_MOJIBAKE_MARKERS = ("Ã", "Â", "â€")
+
+
+def fix_mojibake(text: str) -> str:
+    """Repair double-encoded UTF-8 (e.g. "Â¿QuiÃ©n" -> "¿Quién").
+
+    Some usenet release names are posted double-encoded. Only applied when
+    typical mojibake markers are present and the round-trip decodes cleanly,
+    so correctly-encoded titles are never touched.
+    """
+    if not text or not any(m in text for m in _MOJIBAKE_MARKERS):
+        return text
+    for codec in ("latin-1", "cp1252"):
+        try:
+            return text.encode(codec).decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            continue
+    return text
+
 # Newznab namespace for extended attributes
 NEWZNAB_NS = {"newznab": "http://www.newznab.com/DTD/2010/feeds/attributes/"}
+
+
+async def probe_usenet_available(title: str, year: int | None) -> bool | None:
+    """Return True/False if usenet actually has this movie, or None if unconfigured.
+
+    This is the real indexer test the enrichment pass and the /api/usenet/check
+    endpoint share, so an "available" badge always means a release was found — not
+    that the film is simply old enough to assume.
+    """
+    from app.config import settings
+
+    api_key = settings.nzbgeek_api_key or ""
+    if not api_key and settings.nzbgeek_rss_url:
+        match = re.search(r"(?:apikey|r)=([^&]+)", settings.nzbgeek_rss_url)
+        if match:
+            api_key = match.group(1)
+    if not api_key:
+        return None  # no indexer configured — caller decides how to fall back
+
+    client = UsenetClient(
+        base_url="https://api.nzbgeek.info",
+        api_key=api_key,
+        timeout_seconds=settings.source_timeout_seconds,
+    )
+    title = fix_mojibake(title.strip())
+    query = f"{title} {year}" if year else title
+    try:
+        rows = await client.movie_search(query=query, limit=60)
+        if not rows and year:  # retry without the year in case the release omits it
+            rows = await client.movie_search(query=title, limit=60)
+        return bool(rows)
+    except Exception as exc:
+        logger.warning("usenet availability probe failed for %s (%s): %s", title, year, exc)
+        return None
 
 
 def _human_size(size_bytes: int | None) -> str | None:
@@ -219,7 +272,7 @@ class UsenetClient:
 
         items: list[dict] = []
         for item in channel.findall("item"):
-            title = item.findtext("title", default="").strip()
+            title = fix_mojibake(item.findtext("title", default="").strip())
             if not title:
                 continue
             # Standard RSS fields

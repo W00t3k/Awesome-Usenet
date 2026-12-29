@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.clients.http_client import HTTPClient
 from app.clients.tmdb_client import TMDBClient
+from app.config import settings
 
 if TYPE_CHECKING:
     from app.services.memory_store import MemoryStore
@@ -356,7 +357,9 @@ class PosterLookupClient:
                 return None
 
             # Query FanArt.tv with TMDB ID
-            api_key = self._fanart_api_key or "REMOVED_SECRET"  # public fallback key
+            api_key = self._fanart_api_key
+            if not api_key:
+                return None
             url = f"https://webservice.fanart.tv/v3/movies/{tmdb_id}?api_key={api_key}"
             data = await self._http.get_json(url)
             if not data or not isinstance(data, dict):
@@ -424,7 +427,9 @@ class PosterLookupClient:
             params = {"t": title, "type": "movie"}
             if year:
                 params["y"] = str(year)
-            url = f"https://www.omdbapi.com/?apikey=REMOVED_SECRET&{self._urlencode(params)}"
+            if not settings.omdb_api_key:
+                return None
+            url = f"https://www.omdbapi.com/?apikey={settings.omdb_api_key}&{self._urlencode(params)}"
             data = await self._http.get_json(url)
             if data and data.get("Response") == "True":
                 poster = data.get("Poster")

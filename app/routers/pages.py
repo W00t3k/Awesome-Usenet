@@ -19,9 +19,14 @@ def _ctx(request: Request) -> dict:
     return {"request": request, "app_title": settings.app_title}
 
 
+# The HTML pins the asset versions (app.js?v=…); if the browser caches a stale
+# index it loads stale JS. Always revalidate the HTML so a new build is picked up.
+_NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+
+
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse("index.html", _ctx(request))
+    return templates.TemplateResponse("index.html", _ctx(request), headers=_NO_CACHE)
 
 
 @router.get("/integrations", response_class=HTMLResponse)

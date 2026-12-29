@@ -153,3 +153,16 @@ async def explain_recommendation(payload: ExplanationRequest) -> dict:
         return {"ok": True, "explanation": explanation}
     except Exception as exc:
         return {"ok": False, "explanation": None, "error": str(exc)}
+
+
+@router.get("/api/health-report")
+async def health_report() -> dict:
+    """Latest daily health check (scripts/healthcheck.py, run by launchd at 09:00)."""
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "data" / "health_report.json"
+    if not path.exists():
+        return {"overall": "unknown", "problems": [], "results": [],
+                "note": "Health check has not run yet"}
+    return json.loads(path.read_text())

@@ -1726,8 +1726,10 @@ label {
 
 /* ===== Calendar ===== */
 .calendar {
-  max-height: 250px;
+  max-height: 360px;
   overflow-y: auto;
+  padding-right: 3px;
+  scrollbar-width: thin;
 }
 
 .cal-month {
@@ -1752,13 +1754,25 @@ label {
 .cal-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   font-size: 12px;
-  padding: 4px 0;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.cal-item:hover,
+.cal-item:focus-visible {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  outline: none;
 }
 
 .cal-info {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex: 1;
   min-width: 0;
@@ -1774,35 +1788,64 @@ label {
 .cal-title {
   color: var(--text);
   white-space: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
 }
 .cal-title::-webkit-scrollbar { display: none; }
 
-.cal-dl-btn {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 12px;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  transition: all 0.15s;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(3px);
+.cal-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
 }
 
-.cal-item:hover .cal-dl-btn,
-.cal-item:focus-within .cal-dl-btn {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateX(0);
+.cal-meta {
+  color: var(--text-muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.cal-external-link {
+  padding: 5px 6px;
+  color: var(--text-muted);
+  font-size: 9px;
+  text-decoration: none;
+  border-radius: 5px;
+}
+
+.cal-external-link:hover,
+.cal-external-link:focus-visible {
+  color: var(--primary);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+.cal-dl-btn {
+  flex-shrink: 0;
+  min-width: 62px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
 }
 
 .cal-dl-btn:hover {
@@ -1812,8 +1855,14 @@ label {
 }
 
 .cal-dl-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.7;
   cursor: default;
+}
+
+@media (max-width: 560px) {
+  .cal-item { align-items: flex-start; flex-wrap: wrap; }
+  .cal-info { width: 100%; }
+  .cal-actions { width: 100%; justify-content: flex-end; }
 }
 
 .cal-sources {
@@ -1960,6 +2009,7 @@ label {
 /* --- Flip Card --- */
 .flip-card {
   perspective: 900px;
+  container-type: inline-size;
   width: 100%;
   aspect-ratio: 2/3;
   cursor: pointer;
@@ -2509,7 +2559,7 @@ label {
 .modal {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 10050; /* above the year-browse overlay (10001) so it opens on top */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5663,99 +5713,72 @@ label {
 }
 
 /* ===== Movie of the Day ===== */
-.motd-container {
-  padding: 0;
+.motd-section {
+  margin-bottom: 24px;
+}
+
+.motd-section > h2 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  font-weight: 650;
 }
 
 .motd-card {
-  display: flex;
-  gap: 20px;
-  padding: 16px;
-  background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg) 100%);
-  border-radius: 12px;
+  display: grid;
+  grid-template-columns: clamp(84px, 16vw, 148px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(14px, 4vw, 38px);
+  padding: clamp(12px, 3vw, 28px);
+  background: radial-gradient(ellipse at top left, rgba(218, 153, 74, .15), transparent 65%), var(--bg-card);
   border: 1px solid var(--border);
+  border-radius: 16px;
 }
 
 .motd-poster {
-  flex-shrink: 0;
-  width: 200px;
-  height: 300px;
-  border-radius: 8px;
+  aspect-ratio: 2 / 3;
+  border-radius: 9px;
   overflow: hidden;
   background: var(--bg);
 }
 
 .motd-poster img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.motd-no-poster {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 48px;
-  background: var(--bg);
+.motd-info {
+  display: grid;
+  gap: 10px;
 }
 
-.motd-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.motd-meta, .motd-status {
+  color: var(--text-muted);
+  font-size: .85rem;
 }
 
 .motd-title {
   margin: 0;
-  font-size: 1.4em;
-  color: var(--text);
-}
-
-.motd-year {
-  font-weight: normal;
-  color: var(--text-muted);
-}
-
-.motd-tagline {
-  margin: 0;
-  font-size: 0.9em;
-  color: var(--primary);
-  font-style: italic;
+  font-size: clamp(1.3rem, 4vw, 2.8rem);
+  font-weight: 750;
+  line-height: 1.06;
+  letter-spacing: -.035em;
 }
 
 .motd-overview {
-  margin: 0;
-  font-size: 0.9em;
-  color: var(--text-muted);
-  line-height: 1.5;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-}
-
-.motd-genres {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.motd-nominees {
+  max-width: 62ch;
   margin: 0;
-  font-size: 0.85em;
   color: var(--text-muted);
+  line-height: 1.55;
 }
 
-.motd-source {
-  font-size: 0.8em;
-  color: var(--text-muted);
-  padding: 2px 8px;
-  background: var(--bg);
-  border-radius: 4px;
+.motd-actions {
+  margin-top: 3px;
 }
 
 .loading-indicator {
@@ -5770,20 +5793,9 @@ label {
 }
 
 @media (max-width: 600px) {
-  .motd-card {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-  }
-
-  .motd-poster {
-    width: 180px;
-    height: 270px;
-  }
-
-  .motd-genres {
-    justify-content: center;
-  }
+  .motd-card { align-items: start; }
+  .motd-info { gap: 6px; }
+  .motd-overview { font-size: .85rem; }
 }
 
 /* ===== Quality Selection Modal ===== */
@@ -6926,4 +6938,278 @@ label {
 @keyframes clippy-pulse {
   0%, 100% { transform: scale(1); opacity: 0.8; }
   50% { transform: scale(1.5); opacity: 0; }
+}
+
+/* ── Year browse: inline trigger + full-catalog overlay ─────────────────────── */
+.year-browse-inline { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.year-browse-inline input {
+  width: 68px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--bg-card); color: var(--text); font-size: 13px;
+  -moz-appearance: textfield;
+}
+.year-browse-inline input::-webkit-outer-spin-button,
+.year-browse-inline input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+.yb-overlay {
+  position: fixed; inset: 0; z-index: 10001; background: var(--bg);
+  display: flex; flex-direction: column; overflow-y: auto;
+}
+/* The [hidden] attribute must win — author display:flex would otherwise keep
+   this full-screen overlay permanently covering the page (blank screen). */
+.yb-overlay[hidden] { display: none !important; }
+.yb-head {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center;
+  justify-content: space-between; padding: 16px 24px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px); border-bottom: 1px solid var(--border);
+}
+.yb-title { display: flex; align-items: baseline; gap: 12px; }
+.yb-year { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+.yb-count { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.yb-controls { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.yb-close {
+  width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--bg-card); color: var(--text); font-size: 22px; line-height: 1;
+  cursor: pointer; transition: all 0.15s;
+}
+.yb-close:hover { border-color: var(--accent); color: var(--accent); }
+.yb-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 18px; padding: 20px 24px;
+}
+.yb-card {
+  display: block; text-align: left; text-decoration: none; color: inherit;
+  background: none; border: 0; padding: 0; margin: 0; cursor: pointer; width: 100%; font: inherit;
+}
+.yb-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
+.yb-card img {
+  width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 11px;
+  border: 1px solid var(--border); background: var(--bg-card);
+  transition: transform 0.18s, box-shadow 0.18s, border-color 0.18s;
+}
+.yb-card:hover img {
+  transform: translateY(-5px);
+  box-shadow: 0 16px 34px rgba(0,0,0,0.5);
+  border-color: var(--accent);
+}
+.yb-cap {
+  margin-top: 8px; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.yb-yr { font-size: 11px; color: var(--text-muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.yb-sentinel { height: 1px; }
+.yb-status { text-align: center; color: var(--text-muted); font-size: 13px; padding: 16px 0 40px; }
+
+/* Year-cascade browse: sticky section headers between years */
+.yb-year-divider {
+  grid-column: 1 / -1;
+  display: flex; align-items: baseline; gap: 12px;
+  padding: 20px 4px 10px; margin-top: 6px;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 60px; z-index: 3;
+  background: var(--bg);
+}
+.yb-year-divider:first-child { margin-top: 0; }
+/* Subtle section separator — the big sticky top header is the year indicator. */
+.yb-yd-year { font-size: 14px; font-weight: 700; letter-spacing: 0.04em; color: var(--text-muted); text-transform: none; }
+.yb-yd-count { font-size: 11px; color: var(--text-muted); opacity: 0.7; font-variant-numeric: tabular-nums; }
+
+/* All-films cascade: header mode toggle */
+.yb-mode-btn {
+  padding: 8px 15px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
+  font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s;
+}
+.yb-mode-btn:hover { border-color: var(--accent); color: var(--accent); }
+.yb-limit-toggle.active,
+.yb-limit-toggle[aria-pressed="true"] {
+  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+@media (max-width: 680px) {
+  .yb-head { align-items: flex-start; gap: 10px; padding: 12px 14px; }
+  .yb-title { display: block; }
+  .yb-count { display: block; margin-top: 2px; font-size: 10.5px; }
+  .yb-controls { gap: 5px; }
+  .yb-mode-btn { padding: 7px 9px; font-size: 10.5px; }
+}
+
+/* Flip-card back: download availability (replaces the little trailer poster) */
+.back-availability { margin: 8px 0 4px; }
+.avail-headline { font-size: 13px; font-weight: 700; margin-bottom: 6px; letter-spacing: -0.01em; }
+.avail-headline.yes  { color: #3fb950; }
+.avail-headline.have { color: #58a6ff; }
+.avail-headline.no   { color: var(--text-muted); }
+.avail-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.avail-chip {
+  font-size: 10.5px; padding: 3px 9px; border-radius: 20px;
+  border: 1px solid var(--border); color: var(--text-muted);
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.avail-chip .ac-mark { font-weight: 800; }
+.avail-chip.on  { border-color: #3fb950; color: #3fb950; background: rgba(63,185,80,0.12); }
+.avail-chip.off { opacity: 0.5; }
+/* Back header no longer holds a poster — let the title use full width */
+.flip-back-header .back-header-text { width: 100%; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   FLIP CARD BACK — clean redesign
+   Full-width content column with even vertical rhythm; modern pill actions.
+   ══════════════════════════════════════════════════════════════════════════ */
+.flip-card-back {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 14px 13px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(var(--accent-rgb), 0.12), transparent 42%),
+    var(--bg-card, #1a1a1a);
+}
+/* Header: title and meta, full width */
+.flip-card-back .flip-back-header {
+  display: block;
+}
+.flip-back-header .back-header-text { width: 100%; min-width: 0; text-align: left; }
+.flip-card-back .title {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: normal;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.flip-card-back .back-meta { font-size: 11.5px; color: var(--text-muted); margin: 0; }
+
+/* Availability — one tidy row, sits right under the meta */
+.back-availability { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
+.avail-headline { font-size: 12.5px; font-weight: 700; margin: 0; line-height: 1.15; }
+.avail-chips { display: flex; gap: 5px; }
+.avail-chip {
+  font-size: 9.5px; padding: 3px 8px; gap: 4px; border-radius: 20px;
+  display: inline-flex; align-items: center;
+}
+
+/* Synopsis is the hero of the back — bigger, fills space, scrolls if long */
+.flip-card-back .back-text-scroll { flex: 1 1 auto; gap: 6px; min-height: 0; overflow-y: auto; }
+.flip-card-back .overview {
+  font-size: clamp(11px, 6.4cqi, 12.5px); line-height: 1.45; color: var(--text);
+  margin: 0; overflow: visible;
+}
+.flip-card-back .back-text-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.22) transparent;
+  overscroll-behavior: contain;
+}
+.flip-card-back .back-text-scroll::-webkit-scrollbar { width: 4px; }
+.flip-card-back .back-text-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255,255,255,0.22);
+}
+
+/* Actions — three controls stay visible together at the bottom */
+.flip-card-back .movie-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding-top: 5px;
+  margin-top: auto;
+  flex: 0 0 auto;
+  width: 100%;
+}
+.flip-card-back .movie-actions .btn {
+  width: 100%;
+  min-width: 0;
+  height: 33px; padding: 0 5px; font-size: 11px; font-weight: 700;
+  border-radius: 9px; letter-spacing: 0.01em;
+}
+
+/* Remove redundant / noisy bits — the release date + reasons duplicate the meta line */
+.flip-front-score, .flip-card-front .flip-front-score { display: none !important; }
+.back-score, .flip-card-back .back-score, .flip-card-back .score-badge { display: none !important; }
+.flip-card-back .source-links { display: none !important; }
+.flip-card-back .back-dates { display: none !important; }
+.flip-card-back .explanation { display: none !important; }
+.flip-card-back .reasons { display: none !important; }
+
+/* Year-cascade browse: one section per year, plain in-flow dividers */
+.yb-grid { display: flex !important; flex-direction: column; gap: 0; }
+.yb-year-section { display: block; }
+.yb-year-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 18px;
+  padding: 10px 0 24px;
+}
+.yb-year-divider { grid-column: auto; position: static !important; top: auto; z-index: auto; }
+
+/* Infinite scroll buffers as you go — Load All removed */
+#load-all-btn { display: none !important; }
+
+/* Keep action button labels on one line */
+.flip-card-back .movie-actions .btn { white-space: nowrap; }
+.flip-card-back .movie-actions .btn.download { min-width: 0; }
+
+/* Front status badge — color-coded so Ready vs Not-Ready actually reads at a glance.
+   Overrides the old identical grey styling. */
+.download-status { backdrop-filter: blur(6px); border: 1px solid transparent; font-weight: 700; }
+.download-status.checking {
+  background: rgba(120,120,140,0.55) !important; color: #e8e8f0 !important;
+  border-color: rgba(255,255,255,0.15);
+}
+.download-status.ready {
+  background: rgba(12,16,22,0.72) !important; color: #46d369 !important;
+  border-color: rgba(70,211,105,0.55); box-shadow: none;
+}
+.download-status.unreleased {
+  background: rgba(230,160,30,0.92) !important; color: #1a1200 !important;
+  border-color: rgba(255,255,255,0.2);
+}
+.download-status.unavailable {
+  background: rgba(30,32,40,0.82) !important; color: #b9bcc7 !important;
+  border-color: rgba(255,255,255,0.12);
+}
+
+/* RT score chip on the card back */
+.back-rt { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11px; font-weight: 700; }
+.back-rt .rt-ic { font-size: 13px; }
+.back-rt .rt-val { font-variant-numeric: tabular-nums; }
+.back-rt .rt-lbl { font-size: 9.5px; font-weight: 500; color: var(--text-muted); letter-spacing: 0.02em; }
+.back-rt.fresh .rt-val { color: #ff5a4d; }
+.back-rt.rotten .rt-val { color: #7bb53d; }
+
+/* Legacy icon-button support for cards outside the main movie template */
+.flip-card-back .movie-actions .btn.icon-btn {
+  flex: 0 0 auto; width: 40px; padding: 0; font-size: 16px; line-height: 1;
+}
+.flip-card-back .movie-actions .btn.info-btn {
+  flex: 1 1 auto; font-size: 12px; font-weight: 700;
+}
+.flip-card-back .movie-actions .btn.download.icon-btn { font-size: 17px; }
+
+/* Compact cards appear in dense browse views. Preserve readable content and
+   fixed actions without allowing either to push outside the card. */
+@container (max-width: 165px) {
+  .flip-card-back {
+    gap: 6px;
+    padding: 10px;
+  }
+  .flip-card-back .title { font-size: 12.5px; }
+  .flip-card-back .back-meta { font-size: 10px; }
+  .back-rt { font-size: 10px; margin-top: 2px; }
+  .back-rt .rt-lbl { display: none; }
+  .back-availability { gap: 4px; }
+  .avail-headline { font-size: 10.5px; }
+  .avail-chip { font-size: 8.5px; padding: 2px 5px; }
+  .flip-card-back .movie-actions { gap: 5px; padding-top: 3px; }
+  .flip-card-back .movie-actions .btn {
+    height: 29px;
+    padding: 0 6px;
+    font-size: 10px;
+    border-radius: 7px;
+  }
 }

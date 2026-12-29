@@ -96,20 +96,20 @@ main() {
     model_description=""
     
     if [[ $available_memory -ge 48 ]]; then
-        selected_model="llama3.3:70b-instruct-q4_K_M"
-        model_description="Llama 3.3 70B (GPT-4 class, best performance)"
+        selected_model="qwen3.8:27b-mlx"
+        model_description="Qwen3.8 27B, MLX build (multimodal, fastest on Apple Silicon)"
     elif [[ $available_memory -ge 32 ]]; then
-        selected_model="qwen2.5:32b"
-        model_description="Qwen2.5 32B (Excellent multilingual support)"
+        selected_model="nemotron-3.5-lightning:30b-a3b-mlx"
+        model_description="Nemotron 3.5 Lightning 30B-A3B (MoE, fast)"
     elif [[ $available_memory -ge 16 ]]; then
-        selected_model="deepseek-r1:14b"
-        model_description="DeepSeek R1 14B (Chain-of-thought reasoning)"
+        selected_model="ornith-1.5:9b"
+        model_description="Ornith 1.5 9B (compact general model)"
     elif [[ $available_memory -ge 8 ]]; then
-        selected_model="llama3.1:8b-instruct-q8_0"
-        model_description="Llama 3.1 8B (Good balance of speed/capability)"
+        selected_model="granite4.2:8b"
+        model_description="Granite 4.2 8B (good balance of speed/capability)"
     elif [[ $available_memory -ge 4 ]]; then
-        selected_model="qwen2.5:7b"
-        model_description="Qwen2.5 7B (Efficient for general tasks)"
+        selected_model="granite4.2:3b"
+        model_description="Granite 4.2 3B (efficient for general tasks)"
     else
         selected_model="phi3:mini"
         model_description="Phi-3 Mini (Ultra-lightweight, <4GB RAM)"
@@ -166,11 +166,11 @@ main() {
 list_models() {
     echo "📋 Available models by memory requirement:"
     echo ""
-    echo "48GB+ RAM:  llama3.3:70b-instruct-q4_K_M  (GPT-4 class)"
-    echo "32GB+ RAM:  qwen2.5:32b                      (Multilingual)"
-    echo "16GB+ RAM:  deepseek-r1:14b                  (Reasoning)"
-    echo "8GB+ RAM:   llama3.1:8b-instruct-q8_0        (Balanced)"
-    echo "4GB+ RAM:   qwen2.5:7b                       (Efficient)"
+    echo "48GB+ RAM:  qwen3.8:27b-mlx                   (Multimodal, MLX)"
+    echo "32GB+ RAM:  nemotron-3.5-lightning:30b-a3b-mlx (MoE, fast)"
+    echo "16GB+ RAM:  ornith-1.5:9b                     (Compact general)"
+    echo "8GB+ RAM:   granite4.2:8b                     (Balanced)"
+    echo "4GB+ RAM:   granite4.2:3b                     (Efficient)"
     echo "<4GB RAM:   phi3:mini                        (Ultra-light)"
 }
 

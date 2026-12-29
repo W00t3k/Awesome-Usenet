@@ -2,11 +2,57 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
 
 import httpx
 
 logger = logging.getLogger(__name__)
+
+# Query params whose values are secrets (indexer/API keys, tokens) — never log them.
+_SECRET_PARAM_RE = re.compile(
+    r"(?i)([?&](?:apikey|api_key|key|token|x-plex-token|access_token)=)[^&\s'\"<>]+"
+)
+
+
+def redact_secrets(text: str) -> str:
+    """Replace secret query-param values in any URL inside ``text`` with REDACTED."""
+    if not text or "=" not in text:
+        return text
+    return _SECRET_PARAM_RE.sub(r"\1REDACTED", text)
+
+
+_redaction_installed = False
+
+
+def install_log_redaction() -> None:
+    """Redact secrets from every log record (message, args and tracebacks).
+
+    Uses a record factory so it applies regardless of which handlers/loggers
+    emit — httpx errors embed full request URLs (with apikey=) in str(exc).
+    """
+    global _redaction_installed
+    if _redaction_installed:
+        return
+    _redaction_installed = True
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    base_factory = logging.getLogRecordFactory()
+
+    def factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
+        record = base_factory(*args, **kwargs)
+        try:
+            msg = record.getMessage()
+            red = redact_secrets(msg)
+            if red != msg:
+                record.msg, record.args = red, ()
+            if record.exc_info and not record.exc_text:
+                record.exc_text = redact_secrets(logging.Formatter().formatException(record.exc_info))
+        except Exception:  # never let redaction break logging
+            pass
+        return record
+
+    logging.setLogRecordFactory(factory)
 
 # Phase 4: Global shared HTTP client with connection pooling
 _shared_client: httpx.AsyncClient | None = None

@@ -312,7 +312,7 @@ const homeSourceSelections = new Set();
 const calendarSourceSelections = new Set();
 let calendarItems = [];
 let filterDebounceTimer = null;
-const MAX_RECOMMENDATION_COUNT = 500;
+const MAX_RECOMMENDATION_COUNT = 100000; // no artificial cap; backend returns what it has
 
 // Track posters being fetched to avoid duplicate requests
 const posterFetchInProgress = new Set();
@@ -2189,6 +2189,317 @@ function escapeXml(value) {
   return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
+// Minimal toast — bottom-center, auto-dismiss. Reused for AI poster feedback.
+function showToast(msg, kind) {
+  let host = document.getElementById("toast-host");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "toast-host";
+    host.style.cssText =
+      "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;" +
+      "display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none";
+    document.body.appendChild(host);
+  }
+  const t = document.createElement("div");
+  const bg = kind === "error" ? "#b23b3b" : kind === "success" ? "#2e7d46" : "#1f2733";
+  t.style.cssText =
+    "background:" + bg + ";color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;" +
+    "box-shadow:0 8px 24px rgba(0,0,0,.4);opacity:0;transition:opacity .2s;max-width:80vw";
+  t.textContent = msg;
+  host.appendChild(t);
+  requestAnimationFrame(() => (t.style.opacity = "1"));
+  setTimeout(() => { t.style.opacity = "0"; setTimeout(() => t.remove(), 250); }, kind === "error" ? 5000 : 3200);
+  return t;
+}
+
+// ── Full-catalog "Browse all films from {year}" overlay ──────────────────────────
+const _yb = {
+  year: 0,
+  startYear: 0,
+  page: 0,
+  total: 0,
+  loading: false,
+  done: false,
+  observer: null,
+  maxPerYear: 120,
+};
+
+const YB_MIN_YEAR = 1900;
+const YB_DEFAULT_PER_YEAR = 120;
+const YB_EXPANDED_PER_YEAR = 1000;
+
+function openYearBrowse(year) {
+  year = parseInt(year, 10);
+  if (!year || year < YB_MIN_YEAR || year > 2030) year = CURRENT_YEAR;
+  const overlay = document.getElementById("year-browse-overlay");
+  const grid = document.getElementById("yb-grid");
+  // Cascade: start at `year` and roll down year-by-year as the user scrolls.
+  _yb.year = year; _yb.startYear = year; _yb.page = 0; _yb.loading = false; _yb.done = false;
+  _yb.yearLoaded = 0; _yb.yearDone = false; _yb.currentGrid = null;
+  grid.innerHTML = "";
+  document.getElementById("yb-year").textContent = year;
+  document.getElementById("yb-count").textContent =
+    `top ${_yb.maxPerYear.toLocaleString()} per year · scroll ↓ for older years`;
+  document.getElementById("yb-status").textContent = "";
+  overlay.hidden = false;
+  document.body.style.overflow = "hidden";
+  // Trigger off the sentinel's position in the viewport — robust no matter which
+  // element actually scrolls. (overlay.scrollTop was unreliable here.)
+  if (!_yb.scrollBound) {
+    const handler = () => { ybMaybeLoad(); ybUpdateCurrentYear(); };
+    overlay.addEventListener("scroll", handler, { passive: true });
+    window.addEventListener("scroll", handler, { passive: true, capture: true });
+    _yb.scrollBound = true;
+  }
+  loadYearPage();
+}
+
+function ybMaybeLoad() {
+  if (_yb.loading || _yb.done) return;
+  const s = document.getElementById("yb-sentinel");
+  if (!s) return;
+  // Load more when the bottom sentinel is within ~900px of the viewport bottom.
+  if (s.getBoundingClientRect().top < window.innerHeight + 900) loadYearPage();
+}
+
+// Update the big year label in the header to whichever year section is at the top.
+function ybUpdateCurrentYear() {
+  const secs = document.querySelectorAll(".yb-year-section");
+  if (!secs.length) return;
+  const mark = 90; // a bit below the sticky header
+  let cur = secs[0].dataset.year;
+  for (const s of secs) {
+    const r = s.getBoundingClientRect();
+    if (r.top <= mark && r.bottom > mark) { cur = s.dataset.year; break; }
+    if (r.top > mark) break; // sections are in order; stop once past the mark
+  }
+  const el = document.getElementById("yb-year");
+  if (cur && el && el.textContent !== cur) el.textContent = cur;
+}
+
+function closeYearBrowse() {
+  document.getElementById("year-browse-overlay").hidden = true;
+  document.body.style.overflow = "";
+}
+
+function ybYearDivider(year, total) {
+  const div = document.createElement("div");
+  div.className = "yb-year-divider";
+  const shown = Math.min(total || 0, _yb.maxPerYear);
+  div.innerHTML = `<span class="yb-yd-year">${year}</span>` +
+    `<span class="yb-yd-count">top ${shown} of ${(total || 0).toLocaleString()}</span>`;
+  return div;
+}
+
+async function loadYearPage() {
+  if (_yb.loading || _yb.done || !_yb.year) return;
+  _yb.loading = true;
+  const status = document.getElementById("yb-status");
+  const grid = document.getElementById("yb-grid");
+  try {
+    // If the current year is finished, roll to the previous year BEFORE fetching
+    // so each scroll trigger always appends one fresh batch — no preloading.
+    if (_yb.yearDone) {
+      if (_yb.year - 1 < YB_MIN_YEAR) {
+        _yb.done = true;
+        status.textContent = "That's every year back to " + YB_MIN_YEAR + ".";
+        return;
+      }
+      _yb.year -= 1; _yb.page = 0; _yb.yearLoaded = 0; _yb.yearDone = false; _yb.currentGrid = null;
+    }
+
+    const next = _yb.page + 1;
+    status.textContent = "Loading " + _yb.year + "…";
+    const res = await fetch(`/api/movies/year/${_yb.year}?page=${next}&per_page=50`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "load failed");
+    const remainingForYear = Math.max(0, _yb.maxPerYear - _yb.yearLoaded);
+    const movies = (data.movies || []).slice(0, remainingForYear);
+
+    if (next === 1) {
+      if (!movies.length || !(data.total || 0)) {
+        _yb.yearDone = true;      // empty year -> next trigger rolls to the previous one
+        status.textContent = "";
+        return;
+      }
+      // New year section: its own sticky divider + grid. Update the top header
+      // so the year shown always matches where you are.
+      const section = document.createElement("div");
+      section.className = "yb-year-section";
+      section.dataset.year = String(_yb.year);
+      section.appendChild(ybYearDivider(_yb.year, data.total));
+      const yg = document.createElement("div");
+      yg.className = "yb-year-grid";
+      section.appendChild(yg);
+      grid.appendChild(section);
+      _yb.currentGrid = yg;
+      ybUpdateCurrentYear();
+    }
+
+    const frag = document.createDocumentFragment();
+    movies.forEach((m) => frag.appendChild(yearBrowseCard(m)));
+    (_yb.currentGrid || grid).appendChild(frag);
+    _yb.yearLoaded += movies.length;
+    _yb.page = next;
+    status.textContent = "";
+
+    // Cap each year to its top titles, then mark it done so the NEXT scroll rolls.
+    if (!data.has_more || _yb.yearLoaded >= _yb.maxPerYear) _yb.yearDone = true;
+  } catch (e) {
+    status.textContent = "Couldn't load more (" + e.message + ")";
+  } finally {
+    _yb.loading = false;
+  }
+  // Ensure there's always enough content to scroll (so a scroll can trigger the
+  // next batch). The overlay is the scroll container — not the document.
+  if (!_yb.done) {
+    const ov = document.getElementById("year-browse-overlay");
+    if (ov && ov.scrollHeight <= ov.clientHeight + 200) setTimeout(loadYearPage, 150);
+  }
+}
+
+function yearBrowseCard(m) {
+  const a = document.createElement("button");
+  a.type = "button";
+  a.className = "yb-card";
+  a.title = m.title + (m.year ? " (" + m.year + ")" : "");
+  const posterUrl = (m.poster_url || "").trim();
+  const img = document.createElement("img");
+  img.loading = "lazy";
+  img.alt = m.title;
+  img.onerror = () => applyPosterFallback(img, m);
+  if (posterUrl) img.src = posterUrl; else applyPosterFallback(img, m);
+  const cap = document.createElement("div");
+  cap.className = "yb-cap";
+  cap.textContent = m.title;
+  const yr = document.createElement("div");
+  yr.className = "yb-yr";
+  const score = m.rottentomatoes_score != null ? " · " + m.rottentomatoes_score + "%" : "";
+  yr.textContent = (m.year || "") + score;
+  a.appendChild(img); a.appendChild(cap); a.appendChild(yr);
+  // Open the same rich detail modal the recommendation cards use.
+  a.addEventListener("click", () => {
+    openMovieModal({
+      movie: {
+        movie_id: m.movie_id || `tmdb-year-${m.title}`,
+        title: m.title,
+        year: m.year || null,
+        poster_url: m.poster_url || null,
+        overview: m.overview || "",
+        release_date: m.release_date || null,
+        rottentomatoes_score: m.rottentomatoes_score ?? null,
+        genres: m.genres || [],
+        source_tags: m.source_tags || ["tmdb-discover"],
+        evidence: [],
+        streaming_availability: [],
+      },
+    });
+  });
+  return a;
+}
+
+// ── AI poster job tracker: persistent bar pinned to the top of the page ──────────
+// Shows every 🎨 generation (queued / painting with live elapsed / done / error)
+// so it's always clear what's running after clicking paint.
+let _posterTrackerTimer = null;
+
+function ensurePosterBar() {
+  let bar = document.getElementById("poster-jobs-bar");
+  if (!bar) {
+    if (!document.getElementById("pjspin-style")) {
+      const st = document.createElement("style");
+      st.id = "pjspin-style";
+      st.textContent = "@keyframes pjspin{to{transform:rotate(360deg)}}";
+      document.head.appendChild(st);
+    }
+    bar = document.createElement("div");
+    bar.id = "poster-jobs-bar";
+    bar.style.cssText =
+      "position:fixed;top:0;left:0;right:0;z-index:10000;display:none;" +
+      "flex-wrap:wrap;gap:8px;padding:8px 14px;justify-content:center;" +
+      "background:rgba(10,12,18,0.94);backdrop-filter:blur(10px);" +
+      "border-bottom:1px solid rgba(255,255,255,0.08);box-shadow:0 4px 20px rgba(0,0,0,0.4)";
+    document.body.appendChild(bar);
+  }
+  return bar;
+}
+
+function posterJobChip(j) {
+  const map = {
+    queued: ["#8a6d3b", "Queued", "◷"],
+    generating: ["#2d6cdf", "Painting", "🎨"],
+    done: ["#2e7d46", "Done", "✓"],
+    error: ["#b23b3b", "Failed", "✕"],
+    cancelled: ["#6b7280", "Stopped", "–"],
+  };
+  const [col, lbl, ic] = map[j.status] || ["#555", j.status, "•"];
+  const secs = j.elapsed != null ? j.elapsed + "s" : "";
+  const spin = j.status === "generating"
+    ? '<span style="width:9px;height:9px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;display:inline-block;animation:pjspin .7s linear infinite"></span>'
+    : ic;
+  const detail = j.status === "error" && j.error ? " · " + j.error : "";
+  return (
+    '<div style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,0.05);' +
+    "border:1px solid " + col + "66;border-radius:20px;padding:5px 12px;font-size:12px;color:#e8ecf2\">" +
+    '<span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;color:' + col + '">' +
+    spin + " " + lbl + "</span>" +
+    '<span style="color:#c8d0dc;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+    escapeXml(j.title) + (j.year ? " (" + j.year + ")" : "") + detail + "</span>" +
+    (secs ? '<span style="font-family:monospace;color:#8894a4;font-variant-numeric:tabular-nums">' + secs + "</span>" : "") +
+    "</div>"
+  );
+}
+
+async function pollPosterJobs() {
+  try {
+    const res = await fetch("/api/posters/status");
+    const data = await res.json();
+    const bar = ensurePosterBar();
+    const now = Date.now() / 1000;
+    // Show active jobs, plus done/error ones for a few seconds after they finish.
+    const jobs = (data.jobs || []).filter((j) => {
+      if (j.status === "queued" || j.status === "generating") return true;
+      const age = j.started ? now - j.started - (j.elapsed || 0) : 999;
+      return age < 12; // linger briefly so the result is visible
+    });
+    if (!jobs.length) {
+      bar.style.display = "none";
+      document.body.style.paddingTop = "";
+      return;
+    }
+    bar.innerHTML = jobs.map(posterJobChip).join("");
+    bar.style.display = "flex";
+    document.body.style.paddingTop = bar.offsetHeight + "px";
+  } catch (e) { /* magic busy */ }
+}
+
+function startPosterTracker() {
+  if (_posterTrackerTimer) return;
+  pollPosterJobs();
+  _posterTrackerTimer = setInterval(pollPosterJobs, 1500);
+}
+
+// Server-side poster resolver: tries the full lookup chain (real cover) and
+// falls back to a typographic card. Safe as an <img> src / onerror target.
+function posterEndpoint(movie) {
+  const title = (movie.title || "").trim();
+  if (!title) return null;
+  const y = movie.year ? "&year=" + encodeURIComponent(movie.year) : "";
+  return "/api/poster?title=" + encodeURIComponent(title) + y;
+}
+
+// Chain fallback: try the server resolver once, then the local canvas card.
+function applyPosterFallback(imageEl, movie) {
+  const ep = posterEndpoint(movie);
+  if (ep && imageEl.dataset.pfb !== "1") {
+    imageEl.dataset.pfb = "1";
+    imageEl.src = ep;
+  } else {
+    imageEl.onerror = null;
+    imageEl.src = generatedPosterDataUrl(movie);
+  }
+}
+
 function generatedPosterDataUrl(movie) {
   const title = (movie.title || "Movie").trim();
   const initials = monogramFromTitle(title);
@@ -2288,22 +2599,15 @@ function applyCover(root, movie) {
   }
 
   const posterUrl = (movie.poster_url || "").trim();
-  if (!posterUrl) {
-    imageEl.src = generatedPosterDataUrl(movie);
-    imageEl.style.display = "block";
-    fallbackEl.style.display = "none";
-    coverArt.classList.add("has-image");
-    return;
-  }
-
-  imageEl.src = posterUrl;
   imageEl.style.display = "block";
   fallbackEl.style.display = "none";
   coverArt.classList.add("has-image");
-
-  imageEl.onerror = () => {
-    imageEl.src = generatedPosterDataUrl(movie);
-  };
+  imageEl.onerror = () => applyPosterFallback(imageEl, movie);
+  if (!posterUrl) {
+    applyPosterFallback(imageEl, movie);
+  } else {
+    imageEl.src = posterUrl;
+  }
 }
 
 function renderHeroMovie(rec) {
@@ -2335,12 +2639,12 @@ function renderHeroMovie(rec) {
   img.loading = "lazy";
 
   const posterUrl = (movie.poster_url || "").trim();
+  img.onerror = () => applyPosterFallback(img, movie);
   if (posterUrl) {
     img.src = posterUrl;
-    img.onerror = () => { img.src = generatedPosterDataUrl(movie); };
     if (heroBackdropEl) heroBackdropEl.style.backgroundImage = `url(${posterUrl})`;
   } else {
-    img.src = generatedPosterDataUrl(movie);
+    applyPosterFallback(img, movie);
   }
   posterDiv.appendChild(img);
 
@@ -2642,7 +2946,9 @@ function openMovieModal(rec) {
   // Set poster — click opens YouTube trailer
   const posterUrl = (movie.poster_url || "").trim();
   if (modalPosterImg) {
-    modalPosterImg.src = posterUrl || generatedPosterDataUrl(movie);
+    modalPosterImg.dataset.pfb = "";
+    modalPosterImg.onerror = () => applyPosterFallback(modalPosterImg, movie);
+    if (posterUrl) modalPosterImg.src = posterUrl; else applyPosterFallback(modalPosterImg, movie);
     modalPosterImg.alt = movie.title;
     modalPosterImg.style.cursor = "pointer";
     modalPosterImg.title = "Watch trailer on YouTube";
@@ -2951,13 +3257,14 @@ function buildRecommendationCardNode(rec, index) {
     return null;
   }
   card.dataset.movieIndex = String(index);
+  card.dataset.year = String(rec.movie && rec.movie.year ? rec.movie.year : "");
 
   const movie = rec.movie;
   const critic = criticLabel(movie);
   const release = releaseDateChip(movie);
   const genreText = (movie.genres || []).slice(0, 3).join(", ");
   const frontMetaText = [movie.year || "Year unknown", release, genreText || null].filter(Boolean).join(" \u2022 ");
-  const backMetaText = [movie.year || "Year unknown", release, genreText || null, critic].filter(Boolean).join(" \u2022 ");
+  const backMetaText = [movie.year || "Year unknown", release, genreText || null].filter(Boolean).join(" \u2022 ");
   const scoreValue = displayScoreValue(rec);
   const scoreText = scoreValue != null ? `${scoreValue}` : null;
 
@@ -3002,21 +3309,20 @@ function buildRecommendationCardNode(rec, index) {
   if (monogramEl) monogramEl.textContent = monogramFromTitle(movie.title || "Movie");
   if (yearEl) yearEl.textContent = movie.year || "";
 
-  const posterUrl = (movie.poster_url || "").trim();
-  if (posterUrl && imageEl) {
-    imageEl.src = posterUrl;
+  // Prefer a kept AI poster (survives refresh) over the stock one.
+  const originalPosterUrl = (movie.poster_url || "").trim();
+  const aiPoster = generatedPosterUrl(movie);
+  const posterUrl = aiPoster || originalPosterUrl;
+  if (imageEl) {
     imageEl.style.display = "block";
     if (fallbackEl) fallbackEl.style.display = "none";
-    imageEl.onerror = () => {
-      imageEl.src = generatedPosterDataUrl(movie);
-    };
-  } else if (imageEl) {
-    // No poster - use placeholder and fetch dynamically
-    imageEl.src = generatedPosterDataUrl(movie);
-    imageEl.style.display = "block";
-    if (fallbackEl) fallbackEl.style.display = "none";
-    // Fetch poster in background, add retry button if fails
-    fetchPosterWithRetry(movie, imageEl, card);
+    imageEl.onerror = () => applyPosterFallback(imageEl, movie);
+    if (posterUrl) {
+      imageEl.src = posterUrl;
+    } else {
+      // No poster - resolve via server chain (real cover or card)
+      applyPosterFallback(imageEl, movie);
+    }
   }
 
   // --- Download Status Badge ---
@@ -3024,17 +3330,23 @@ function buildRecommendationCardNode(rec, index) {
   if (frontEl) {
     const statusBadge = document.createElement("div");
     statusBadge.className = "download-status";
-    const status = getMovieAvailabilityStatus(movie);
-
-    if (status === "ready") {
-      statusBadge.classList.add("ready");
-      statusBadge.innerHTML = '<span class="status-icon">⚡</span><span class="status-text">Ready</span>';
-    } else if (status === "unreleased") {
-      statusBadge.classList.add("unreleased");
-      statusBadge.innerHTML = '<span class="status-icon">🎬</span><span class="status-text">Soon</span>';
+    if (rec._catalog) {
+      // Real availability is unknown until we check usenet — show a neutral
+      // "checking" badge; the usenet check flips it to Ready / Not Ready.
+      statusBadge.classList.add("checking");
+      statusBadge.innerHTML = '<span class="status-icon">…</span><span class="status-text">Checking</span>';
     } else {
-      statusBadge.classList.add("unavailable");
-      statusBadge.innerHTML = '<span class="status-icon">⏳</span><span class="status-text">Not Ready</span>';
+      const status = getMovieAvailabilityStatus(movie);
+      if (status === "ready") {
+        statusBadge.classList.add("ready");
+        statusBadge.innerHTML = '<span class="status-icon">⚡</span><span class="status-text">Ready</span>';
+      } else if (status === "unreleased") {
+        statusBadge.classList.add("unreleased");
+        statusBadge.innerHTML = '<span class="status-icon">🎬</span><span class="status-text">Soon</span>';
+      } else {
+        statusBadge.classList.add("unavailable");
+        statusBadge.innerHTML = '<span class="status-icon">⏳</span><span class="status-text">Not Ready</span>';
+      }
     }
     frontEl.appendChild(statusBadge);
   }
@@ -3052,8 +3364,8 @@ function buildRecommendationCardNode(rec, index) {
     trailerPosterLink.href = getTrailerSearchUrl(movie);
     trailerPosterLink.addEventListener("click", (e) => e.stopPropagation());
     const posterSrc = (movie.poster_url || "").trim();
-    trailerPosterImg.src = posterSrc || generatedPosterDataUrl(movie);
-    if (posterSrc) trailerPosterImg.onerror = () => { trailerPosterImg.src = generatedPosterDataUrl(movie); };
+    trailerPosterImg.onerror = () => applyPosterFallback(trailerPosterImg, movie);
+    if (posterSrc) trailerPosterImg.src = posterSrc; else applyPosterFallback(trailerPosterImg, movie);
   }
 
   const backScore = node.querySelector(".back-score");
@@ -3067,8 +3379,50 @@ function buildRecommendationCardNode(rec, index) {
     }
   }
 
+  // Rotten Tomatoes score chip on the back (tomato + %).
+  const rtEl = node.querySelector(".back-rt");
+  if (rtEl) {
+    const rt = Number(movie.rottentomatoes_score);
+    if (Number.isFinite(rt) && rt > 0) {
+      const fresh = rt >= 60;
+      rtEl.className = "back-rt " + (fresh ? "fresh" : "rotten");
+      rtEl.innerHTML = `<span class="rt-ic">${fresh ? "🍅" : "🤢"}</span><span class="rt-val">${Math.round(rt)}%</span><span class="rt-lbl">Rotten Tomatoes</span>`;
+      rtEl.style.display = "";
+    } else {
+      rtEl.style.display = "none";
+    }
+  }
+
   const backMeta = node.querySelector(".back-meta");
   if (backMeta) backMeta.textContent = backMetaText;
+
+  // Availability: is it downloadable, already in Plex, or tracked in Radarr?
+  const availEl = node.querySelector(".back-availability");
+  if (availEl) {
+    const onPlex = !!movie.available_on_plex;
+    const onRadarr = !!movie.available_on_radarr;
+    const grabbable = !!movie.available_on_usenet;
+    // "Known good" means we can trust the cached flag without asking the indexer.
+    // Anything else (a bare recommendation, or a stale "not available") is verified
+    // live against usenet, so a card never claims "not available" on a guess.
+    const knownGood = onPlex || grabbable;
+    if (!knownGood) {
+      availEl.dataset.movieTitle = movie.title || "";
+      availEl.dataset.movieYear = movie.year || "";
+      availEl.innerHTML = `<div class="avail-headline no">↻ checking usenet…</div>`;
+      queueUsenetCheck(availEl);  // real indexer check for every unverified card
+    } else {
+      const chip = (label, on, icon) =>
+        `<span class="avail-chip ${on ? "on" : "off"}"><span class="ac-ic">${icon}</span>${label}<span class="ac-mark">${on ? "✓" : "✕"}</span></span>`;
+      let headline, cls;
+      if (onPlex) { headline = "✓ In your Plex"; cls = "have"; }
+      else { headline = "⬇ Downloadable"; cls = "yes"; }
+      availEl.innerHTML =
+        `<div class="avail-headline ${cls}">${headline}</div>` +
+        `<div class="avail-chips">${chip("Plex", onPlex, "▶")}${chip("Radarr", onRadarr, "◎")}${chip("Usenet", grabbable, "⬇")}</div>`;
+    }
+  }
+
   const backOriginEl = node.querySelector(".back-source-origin");
   const backSourceText = sourceAttributionText(movie);
   if (backOriginEl) {
@@ -3169,6 +3523,10 @@ function buildRecommendationCardNode(rec, index) {
     if (!wasFlipped) {
       card.classList.add("clip-active");
       window.activeFlipRec = rec;
+      const availEl = card.querySelector(".back-availability");
+      if (availEl && availEl.dataset.movieTitle && !availEl.dataset.checked) {
+        checkUsenetAvailability(availEl);
+      }
     } else {
       window.activeFlipRec = null;
     }
@@ -3178,13 +3536,69 @@ function buildRecommendationCardNode(rec, index) {
   const likeBtn = node.querySelector(".like");
   const dlBtn = node.querySelector(".download");
 
+  const infoBtn = node.querySelector(".info-btn");
+  if (infoBtn) {
+    infoBtn.addEventListener("click", (e) => { e.stopPropagation(); openMovieModal(rec); });
+  }
+
   const posterBtn = node.querySelector(".ai-poster");
   if (posterBtn) {
+    const setPosterButtonMode = (generated) => {
+      posterBtn.dataset.mode = generated ? "revert" : "generate";
+      posterBtn.title = generated ? "Restore the original cover" : "Create cover artwork";
+      posterBtn.setAttribute("aria-label", posterBtn.title);
+      posterBtn.innerHTML = generated
+        ? '↶ <span>Revert</span>'
+        : '✨ <span>Art</span>';
+      posterBtn.disabled = false;
+    };
+    setPosterButtonMode(Boolean(aiPoster));
     posterBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
       if (posterBtn.disabled) return;
+
+      if (posterBtn.dataset.mode === "revert") {
+        posterBtn.disabled = true;
+        posterBtn.textContent = "…";
+        try {
+          const slug = posterSlug(movie.title, movie.year);
+          const res = await fetch(`/api/posters/generated/${encodeURIComponent(slug)}`, {
+            method: "DELETE",
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.detail || "revert failed");
+          _generatedPosters.delete(slug);
+          delete movie.generated_poster_url;
+          if (imageEl) {
+            if (originalPosterUrl) {
+              imageEl.style.display = "block";
+              if (fallbackEl) fallbackEl.style.display = "none";
+              imageEl.src = originalPosterUrl;
+            } else {
+              applyPosterFallback(imageEl, movie);
+            }
+          }
+          if (trailerPosterImg) {
+            if (originalPosterUrl) trailerPosterImg.src = originalPosterUrl;
+            else applyPosterFallback(trailerPosterImg, movie);
+          }
+          setPosterButtonMode(false);
+          showToast(`Original cover restored for “${movie.title}”`, "success");
+        } catch (err) {
+          setPosterButtonMode(true);
+          showToast("Could not revert cover: " + err.message, "error");
+        }
+        return;
+      }
+
       posterBtn.disabled = true;
-      posterBtn.textContent = "⏳";
+      const t0 = Date.now();
+      // Live elapsed counter so a 30-60s FLUX run doesn't look frozen.
+      const tick = setInterval(() => {
+        posterBtn.textContent = "✨ " + Math.round((Date.now() - t0) / 1000) + "s";
+      }, 1000);
+      posterBtn.textContent = "✨ 0s";
+      showToast("Painting AI poster for “" + movie.title + "” — ~30-60s…");
       try {
         const res = await fetch("/api/posters/generate", {
           method: "POST",
@@ -3197,29 +3611,37 @@ function buildRecommendationCardNode(rec, index) {
         if (!posterUrl && data.slug) {
           // Poll until FLUX finishes (first run also downloads model weights)
           for (let i = 0; i < 360 && !posterUrl; i++) {
-            await new Promise((r) => setTimeout(r, 5000));
+            await new Promise((r) => setTimeout(r, 4000));
             const jr = await fetch(`/api/posters/job/${data.slug}`);
             const jd = await jr.json();
             if (jd.status === "done") posterUrl = jd.poster_url;
-            if (String(jd.status).startsWith("error")) throw new Error(jd.status);
+            if (String(jd.status).startsWith("error")) throw new Error(jd.status.replace("error:", "").trim());
           }
         }
-        if (posterUrl && imageEl) {
-          imageEl.src = posterUrl;
-          if (trailerPosterImg) trailerPosterImg.src = posterUrl;
-          posterBtn.textContent = "✓";
+        clearInterval(tick);
+        if (posterUrl) {
+          // Cache-bust so the browser reloads a regenerated poster.
+          const bust = posterUrl + (posterUrl.includes("?") ? "&" : "?") + "v=" + Date.now();
+          if (imageEl) imageEl.src = bust;
+          if (trailerPosterImg) trailerPosterImg.src = bust;
+          movie.generated_poster_url = posterUrl;
+          _generatedPosters.add(posterSlug(movie.title, movie.year)); // keep across refresh
+          setPosterButtonMode(true);
+          showToast("AI poster ready for “" + movie.title + "”", "success");
         } else {
           throw new Error("timed out");
         }
       } catch (err) {
+        clearInterval(tick);
         console.error("AI poster failed:", err);
-        posterBtn.textContent = "🎨";
+        posterBtn.textContent = "✨ AI";
         posterBtn.disabled = false;
+        showToast("AI poster failed: " + err.message, "error");
       }
     });
   }
 
-  likeBtn.addEventListener("click", async (e) => {
+  if (likeBtn) likeBtn.addEventListener("click", async (e) => {
     e.stopPropagation();
     if (likeBtn.disabled) return;
     likeBtn.disabled = true;
@@ -3278,10 +3700,17 @@ function appendRecommendationBatch() {
     }
   }
   renderedRecommendationCount = nextCount;
+  updateResultsCount(renderedRecommendationCount, currentRecommendations.length, selectedYear || null);
   if (renderedRecommendationCount >= currentRecommendations.length) {
-    disconnectRecommendationObserver();
-    if (recommendationSentinel) recommendationSentinel.remove();
-    recommendationSentinel = null;
+    // Buffer drained. Keep the sentinel + observer alive if more can be fetched
+    // (catalog mode or paginated recs) so loading never depends on window scroll.
+    if (hasMoreRecommendations) {
+      ensureRecommendationSentinel(); // stays at the bottom, still observed
+    } else {
+      disconnectRecommendationObserver();
+      if (recommendationSentinel) recommendationSentinel.remove();
+      recommendationSentinel = null;
+    }
   }
   return appended;
 }
@@ -3293,7 +3722,6 @@ function recommendationSentinelNearViewport(offsetPx = 240) {
 }
 
 function maybeAppendRecommendationBatch() {
-  if (!recommendationScrollActivated) return;
   if (!recommendationSentinel || renderedRecommendationCount >= currentRecommendations.length) return;
   if (!recommendationSentinelNearViewport()) return;
   appendRecommendationBatch();
@@ -3311,15 +3739,40 @@ function setupRecommendationObserver() {
 
   disconnectRecommendationObserver();
   recommendationObserver = new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return;
-    if (!recommendationScrollActivated) return;
-    appendRecommendationBatch();
+    if (entries.some((entry) => entry.isIntersecting)) pumpRecommendations();
   }, {
     root: null,
     rootMargin: RECOMMENDATION_OBSERVER_ROOT_MARGIN,
     threshold: 0.01,
   });
   recommendationObserver.observe(recommendationSentinel);
+}
+
+// Keep filling while the bottom sentinel is within the trigger margin: render
+// buffered items first, then fetch the next page. Loops until the sentinel is
+// pushed out of range or there's nothing left — independent of window scroll.
+let _pumping = false;
+async function pumpRecommendations() {
+  if (_pumping) return;
+  _pumping = true;
+  try {
+    let guard = 0;
+    while (guard++ < 200) {
+      if (!recommendationSentinel) break;
+      const near = recommendationSentinelNearViewport(600);
+      if (!near) break;
+      if (renderedRecommendationCount < currentRecommendations.length) {
+        appendRecommendationBatch();
+        await new Promise((r) => requestAnimationFrame(r));
+      } else if (hasMoreRecommendations && !isLoadingMoreRecommendations) {
+        await loadMoreRecommendations();
+      } else {
+        break;
+      }
+    }
+  } finally {
+    _pumping = false;
+  }
 }
 
 function renderRecommendations(recommendations) {
@@ -3392,8 +3845,6 @@ function renderReleaseCalendar() {
 
   const { releaseFrom, releaseTo } = activeReleaseDateFilters();
   const hasDateFilter = Boolean(releaseFrom || releaseTo);
-  const today = new Date();
-  today.setHours(23, 59, 59, 999);
   const activeSources = activeCalendarSourceFilter();
 
   const cutoff = new Date();
@@ -3413,12 +3864,13 @@ function renderReleaseCalendar() {
         title: item.title,
         releaseDate: item.release_date,
         year: item.year,
+        posterUrl: item.poster_url || null,
         dt,
         sources: item.sources || [],
       };
     })
     .filter(Boolean)
-    .filter((row) => row.dt >= cutoff)
+    .filter((row) => hasDateFilter || row.dt >= cutoff)
     .sort((a, b) => a.dt - b.dt);
 
   releaseCalendarEl.innerHTML = "";
@@ -3452,6 +3904,9 @@ function renderReleaseCalendar() {
     items.forEach((item) => {
       const li = document.createElement("li");
       li.className = "cal-item";
+      li.tabIndex = 0;
+      li.setAttribute("role", "button");
+      li.setAttribute("aria-label", `Choose a release for ${item.title}`);
 
       const day = item.dt.toLocaleString(undefined, { day: "2-digit" });
       const shortMonth = item.dt.toLocaleString(undefined, { month: "short" });
@@ -3459,34 +3914,86 @@ function renderReleaseCalendar() {
       const info = document.createElement("div");
       info.className = "cal-info";
       const imdbUrl = `https://www.imdb.com/find/?q=${encodeURIComponent(item.title + (item.year ? " " + item.year : ""))}`;
-      info.innerHTML = `<span class="cal-date">${shortMonth} ${day}</span><a class="cal-title cal-title-link" href="${imdbUrl}" target="_blank" rel="noopener" title="View on IMDb">${item.title}</a>`;
+      const dateEl = document.createElement("span");
+      dateEl.className = "cal-date";
+      dateEl.textContent = `${shortMonth} ${day}`;
+
+      const text = document.createElement("span");
+      text.className = "cal-text";
+      const title = document.createElement("span");
+      title.className = "cal-title";
+      title.textContent = item.title;
+      const meta = document.createElement("span");
+      meta.className = "cal-meta";
+      meta.textContent = [item.year, (item.sources || []).slice(0, 2).map(sourceLabel).join(" · ")]
+        .filter(Boolean)
+        .join(" · ");
+      text.appendChild(title);
+      if (meta.textContent) text.appendChild(meta);
+      info.appendChild(dateEl);
+      info.appendChild(text);
+
+      const actions = document.createElement("div");
+      actions.className = "cal-actions";
+
+      const imdbLink = document.createElement("a");
+      imdbLink.className = "cal-external-link";
+      imdbLink.href = imdbUrl;
+      imdbLink.target = "_blank";
+      imdbLink.rel = "noopener";
+      imdbLink.title = `View ${item.title} on IMDb`;
+      imdbLink.setAttribute("aria-label", `View ${item.title} on IMDb`);
+      imdbLink.textContent = "IMDb ↗";
+      imdbLink.addEventListener("click", (e) => e.stopPropagation());
 
       const dlBtn = document.createElement("button");
       dlBtn.type = "button";
       dlBtn.className = "cal-dl-btn";
-      dlBtn.textContent = "⬇";
-      dlBtn.title = `Download ${item.title}`;
-      dlBtn.addEventListener("click", async () => {
+      dlBtn.textContent = "+ Radarr";
+      dlBtn.title = `Add ${item.title} to Radarr and search`;
+      dlBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         if (dlBtn.disabled) return;
         dlBtn.disabled = true;
-        dlBtn.textContent = "…";
+        dlBtn.textContent = "Adding…";
         try {
           const result = await sendDownload({ title: item.title, year: item.year });
           if (result?.status === "queued") {
-            dlBtn.textContent = "✓";
+            dlBtn.textContent = "✓ Queued";
           } else if (result?.status === "exists") {
-            dlBtn.textContent = "✓";
+            dlBtn.textContent = "✓ In Radarr";
             dlBtn.title = "Already tracked";
           } else {
-            dlBtn.textContent = "✗";
+            throw new Error(result?.message || "Could not add to Radarr");
           }
-        } catch {
-          dlBtn.textContent = "✗";
+          showToast(`${item.title} sent to Radarr`, "success");
+          loadDownloadActivity(true);
+          loadRadarrMonitored();
+        } catch (err) {
+          dlBtn.textContent = "Retry";
+          dlBtn.disabled = false;
+          showToast(`Radarr: ${err.message}`, "error");
         }
       });
 
+      const openReleasePicker = () => openQualityModal({
+        title: item.title,
+        year: item.year,
+        poster_url: item.posterUrl,
+        release_date: item.releaseDate,
+        source_tags: item.sources,
+      });
+      li.addEventListener("click", openReleasePicker);
+      li.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        openReleasePicker();
+      });
+
       li.appendChild(info);
-      li.appendChild(dlBtn);
+      actions.appendChild(imdbLink);
+      actions.appendChild(dlBtn);
+      li.appendChild(actions);
       list.appendChild(li);
     });
 
@@ -3640,71 +4147,52 @@ function applyClientFilters(recommendations) {
   });
 }
 
-// Load Movie of the Day (instant - from static data)
 async function loadMovieOfTheDay() {
-  const motdSection = document.getElementById("motd-section");
-  const motdContainer = document.getElementById("motd-container");
-  const motdSource = document.getElementById("motd-source");
-
-  if (!motdSection || !motdContainer) return;
+  const container = document.getElementById("motd-container");
+  if (!container) return;
 
   try {
-    const res = await fetch("/api/movie-of-the-day");
-    if (!res.ok) return;
+    const response = await fetch("/api/movie-of-the-day", { cache: "no-store", signal: AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const { ok, movie } = await response.json();
+    if (!ok || !movie?.title) throw new Error("Featured film unavailable");
 
-    const data = await res.json();
-    if (!data.ok || !data.movie) return;
-
-    const movie = data.movie;
-    motdSection.style.display = "block";
-    if (motdSource) motdSource.textContent = movie.source || "";
-
-    motdContainer.innerHTML = `
-      <div class="motd-card" style="cursor: pointer;">
-        <div class="motd-poster">
-          ${movie.poster_url
-            ? `<img src="${movie.poster_url}" alt="${movie.title}" loading="lazy" />`
-            : `<div class="motd-no-poster">🎬</div>`
-          }
-        </div>
+    const overview = movie.overview === `${movie.source} (${movie.year})` ? "" : movie.overview;
+    container.innerHTML = `
+      <article class="motd-card">
+        <div class="motd-poster"><img alt="" decoding="async"></div>
         <div class="motd-info">
-          <h3 class="motd-title">${movie.title} <span class="motd-year">(${movie.year || ""})</span></h3>
-          <p class="motd-tagline">${movie.tagline || ""}</p>
-          <p class="motd-overview">${movie.overview || ""}</p>
-          ${movie.genres?.length ? `<div class="motd-genres">${movie.genres.map(g => `<span class="genre-tag">${g}</span>`).join("")}</div>` : ""}
-          ${movie.director ? `<p class="motd-director"><strong>Director:</strong> ${movie.director}</p>` : ""}
-          ${movie.nominees?.length ? `<p class="motd-nominees"><strong>Also nominated:</strong> ${movie.nominees.slice(0, 4).join(", ")}</p>` : ""}
+          <div class="motd-meta">${[movie.year, movie.source].filter(Boolean).map(escapeXml).join(" · ")}</div>
+          <h3 class="motd-title">${escapeXml(movie.title)}</h3>
+          ${overview ? `<p class="motd-overview">${escapeXml(overview)}</p>` : ""}
+          <div class="motd-actions">
+            <button class="btn btn-sm" type="button">Movie details <span aria-hidden="true">→</span></button>
+          </div>
         </div>
-      </div>
+      </article>
     `;
+    const poster = container.querySelector(".motd-poster img");
+    poster.onerror = () => applyPosterFallback(poster, movie);
+    if (movie.poster_url) poster.src = movie.poster_url;
+    else applyPosterFallback(poster, movie);
 
-    // Make card clickable - open movie modal
-    const motdCard = motdContainer.querySelector(".motd-card");
-    if (motdCard) {
-      motdCard.addEventListener("click", () => {
-        const recData = {
-          movie: {
-            title: movie.title,
-            year: movie.year,
-            poster_url: movie.poster_url,
-            overview: movie.overview,
-            genres: movie.genres || [],
-            rottentomatoes_score: movie.rottentomatoes_score,
-            source: movie.source,
-          },
-          explanation: movie.overview || `${movie.source} - ${movie.year}`,
-          reasons: movie.director ? [`Directed by ${movie.director}`] : [],
-          evidence: [],
-        };
-        openMovieModal(recData);
-      });
-    }
-  } catch (e) {
-    console.warn("Failed to load movie of the day:", e);
+    container.querySelector("button").addEventListener("click", () => openMovieModal({
+      movie,
+      explanation: overview || movie.source || "",
+      reasons: movie.director ? [`Directed by ${movie.director}`] : [],
+      evidence: [],
+    }));
+  } catch (error) {
+    container.innerHTML = '<p class="motd-status">Today’s film is unavailable. <button type="button" class="btn btn-sm btn-ghost">Retry</button></p>';
+    container.querySelector("button").addEventListener("click", loadMovieOfTheDay);
+    console.warn("Failed to load movie of the day:", error);
   }
 }
 
 async function loadRecommendations() {
+  // Any explicit search / filter / sort leaves the default full-catalog view
+  // and uses the recommendation engine instead.
+  catalogMode = false;
   // Reset endless scroll state for fresh load
   recommendationOffset = 0;
   hasMoreRecommendations = true;
@@ -3812,6 +4300,7 @@ async function loadRecommendations() {
 
 // Load more recommendations for endless scroll
 async function loadMoreRecommendations() {
+  if (catalogMode) { await loadCatalog(false); return; }
   if (isLoadingMoreRecommendations || !hasMoreRecommendations) return;
   isLoadingMoreRecommendations = true;
 
@@ -3886,6 +4375,188 @@ async function loadMoreRecommendations() {
     isLoadingMoreRecommendations = false;
     const loadingEl = document.getElementById("endless-scroll-loading");
     if (loadingEl) loadingEl.style.display = "none";
+  }
+}
+
+// ── Default view: the full movie catalog, browsed by year (2026 -> back) ──
+// Feeds the SAME infinite-scroll pipeline as recommendations, so all the
+// existing lazy-render + scroll code just works.
+let catalogMode = true;
+const CAT_MAX_PER_YEAR = 300;
+const _cat = { year: 0, page: 0, yearLoaded: 0 };
+
+function wrapCatalogMovie(m) {
+  return { movie: m, score: null, reasons: [], explanation: "", _catalog: true };
+}
+
+async function loadCatalog(reset) {
+  if (!recsEl) return;
+  if (reset) {
+    _cat.year = CURRENT_YEAR; _cat.page = 0; _cat.yearLoaded = 0;
+    hasMoreRecommendations = true;
+  } else if (isLoadingMoreRecommendations || !hasMoreRecommendations) {
+    return;
+  }
+  isLoadingMoreRecommendations = true;
+  try {
+    // Roll to the previous year once this one is capped.
+    if (_cat.yearLoaded >= CAT_MAX_PER_YEAR) {
+      if (_cat.year - 1 < YB_MIN_YEAR) { hasMoreRecommendations = false; return; }
+      _cat.year -= 1; _cat.page = 0; _cat.yearLoaded = 0;
+    }
+    const next = _cat.page + 1;
+    const res = await fetch(`/api/movies/year/${_cat.year}?page=${next}&per_page=50`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "load failed");
+    const movies = data.movies || [];
+    if (!movies.length) {
+      if (_cat.year - 1 < YB_MIN_YEAR) { hasMoreRecommendations = false; return; }
+      _cat.year -= 1; _cat.page = 0; _cat.yearLoaded = 0;
+      isLoadingMoreRecommendations = false;
+      return loadCatalog();
+    }
+    const wrapped = movies.map(wrapCatalogMovie);
+    _cat.page = next;
+    _cat.yearLoaded += movies.length;
+    if (!data.has_more) _cat.yearLoaded = CAT_MAX_PER_YEAR; // force roll next time
+
+    if (reset) {
+      currentRecommendations = wrapped;
+      window.currentRecommendations = currentRecommendations;
+      renderRecommendations(currentRecommendations);
+      setTimeout(autoCheckVisibleAvailability, 600);
+    } else {
+      currentRecommendations = [...currentRecommendations, ...wrapped];
+      window.currentRecommendations = currentRecommendations;
+      ensureRecommendationSentinel();
+      appendRecommendationBatch();
+      setupRecommendationObserver();
+    }
+  } catch (err) {
+    console.error("Failed to load catalog:", err);
+  } finally {
+    isLoadingMoreRecommendations = false;
+  }
+}
+
+// Live per-movie usenet check for catalog cards (they carry no availability data).
+// ── Kept AI posters: remember which movies have a saved FLUX poster so it
+// shows after a refresh instead of the stock cover. ──
+const _generatedPosters = new Set();
+function posterSlug(title, year) {
+  const base = String(title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  return year ? `${base}-${year}` : base;
+}
+function generatedPosterUrl(movie) {
+  if (!movie || !movie.title) return null;
+  if (movie.generated_poster_url) return movie.generated_poster_url;
+  const slug = posterSlug(movie.title, movie.year);
+  return _generatedPosters.has(slug) ? `/api/posters/file/${slug}.png` : null;
+}
+async function loadGeneratedPosters() {
+  try {
+    const r = await fetch("/api/posters/generated");
+    const d = await r.json();
+    (d.slugs || []).forEach((s) => _generatedPosters.add(s));
+  } catch (e) { /* non-fatal */ }
+}
+
+async function checkUsenetAvailability(availEl) {
+  if (!availEl || availEl.dataset.checked) return;
+  availEl.dataset.checked = "1";
+  const title = availEl.dataset.movieTitle;
+  const year = availEl.dataset.movieYear;
+  if (!title) return;
+  availEl.innerHTML = `<div class="avail-headline no">↻ checking usenet…</div>`;
+  try {
+    const r = await fetch(`/api/usenet/check?title=${encodeURIComponent(title)}&year=${encodeURIComponent(year || "")}`);
+    const d = await r.json();
+    const grabbable = !!d.available;
+    const chip = (label, on, icon) =>
+      `<span class="avail-chip ${on ? "on" : "off"}"><span class="ac-ic">${icon}</span>${label}<span class="ac-mark">${on ? "✓" : "✕"}</span></span>`;
+    const headline = grabbable
+      ? `⬇ Downloadable${d.result_count ? ` · ${d.result_count} releases` : ""}`
+      : "✕ Not on usenet";
+    availEl.innerHTML =
+      `<div class="avail-headline ${grabbable ? "yes" : "no"}">${headline}</div>` +
+      `<div class="avail-chips">${chip("Usenet", grabbable, "⬇")}</div>`;
+    // Reflect the real usenet result on the FRONT badge too.
+    setFrontBadge(availEl, grabbable ? "ready" : "unavailable");
+  } catch (e) {
+    availEl.dataset.checked = "";
+    availEl.innerHTML = `<div class="avail-headline no">check failed — flip again to retry</div>`;
+    setFrontBadge(availEl, "error");
+  }
+}
+
+// Update a card's front status badge to match the real usenet check result.
+function setFrontBadge(availEl, state) {
+  const card = availEl.closest && availEl.closest(".flip-card");
+  if (!card) return;
+  const badge = card.querySelector(".flip-card-front .download-status");
+  if (!badge) return;
+  badge.classList.remove("checking", "ready", "unavailable", "unreleased", "error");
+  if (state === "ready") {
+    badge.classList.add("ready");
+    badge.innerHTML = '<span class="status-icon">⚡</span><span class="status-text">Ready</span>';
+  } else if (state === "error") {
+    badge.classList.add("unavailable");
+    badge.innerHTML = '<span class="status-icon">?</span><span class="status-text">Unknown</span>';
+  } else {
+    badge.classList.add("unavailable");
+    badge.innerHTML = '<span class="status-icon">⏳</span><span class="status-text">Not on usenet</span>';
+  }
+}
+
+// Auto-check usenet availability for catalog cards currently in view, throttled
+// so the chips populate on their own without flipping each card.
+const _usenetQueue = [];
+let _usenetActive = 0;
+const USENET_MAX_CONCURRENT = 3;
+function queueUsenetCheck(availEl) {
+  if (!availEl || availEl.dataset.checked || availEl.dataset.queued) return;
+  availEl.dataset.queued = "1";
+  _usenetQueue.push(availEl);
+  pumpUsenetQueue();
+}
+function pumpUsenetQueue() {
+  while (_usenetActive < USENET_MAX_CONCURRENT && _usenetQueue.length) {
+    const el = _usenetQueue.shift();
+    _usenetActive += 1;
+    checkUsenetAvailability(el).finally(() => { _usenetActive -= 1; pumpUsenetQueue(); });
+  }
+}
+let _autoCheckTimer = null;
+function autoCheckVisibleAvailability() {
+  if (_autoCheckTimer) clearTimeout(_autoCheckTimer);
+  _autoCheckTimer = setTimeout(() => {
+    if (!catalogMode || !recsEl) return;
+    const cards = recsEl.querySelectorAll(".flip-card");
+    for (const c of cards) {
+      const r = c.getBoundingClientRect();
+      if (r.bottom < -100) continue;              // scrolled well above
+      if (r.top > window.innerHeight + 100) break; // below the fold — stop scanning
+      const av = c.querySelector(".back-availability");
+      if (av && av.dataset.movieTitle && !av.dataset.checked && !av.dataset.queued) queueUsenetCheck(av);
+    }
+  }, 350);
+}
+
+// While browsing the catalog, show the year of the movies at the top of the view
+// in the sidebar "Filter by Year" label so it tracks as you scroll.
+function updateMainYearFromScroll() {
+  if (!catalogMode || !recsEl) return;
+  const cards = recsEl.querySelectorAll(".flip-card");
+  const mark = 170;
+  let year = "";
+  for (const c of cards) {
+    const r = c.getBoundingClientRect();
+    if (r.bottom > mark) { year = c.dataset.year || ""; break; }
+  }
+  if (year && typeof yearDisplay !== "undefined" && yearDisplay && yearDisplay.textContent !== year) {
+    yearDisplay.textContent = year;
+    yearDisplay.style.color = "var(--primary)";
+    if (yearSlider) yearSlider.value = year;
   }
 }
 
@@ -4202,6 +4873,8 @@ window.addEventListener("scroll", () => {
   if (!recommendationScrollActivated && window.scrollY > 0) {
     recommendationScrollActivated = true;
   }
+  updateMainYearFromScroll();
+  autoCheckVisibleAvailability();
 
   // First, render more from current batch
   if (recommendationSentinel && renderedRecommendationCount < currentRecommendations.length) {
@@ -5126,10 +5799,11 @@ function renderAiFeaturedMovie(rec, reason = "Recommended now") {
   const poster = document.createElement("img");
   poster.className = "ai-featured-poster";
   poster.alt = `${movie.title} poster`;
-  poster.src = (movie.poster_url || "").trim() || generatedPosterDataUrl(movie);
-  poster.addEventListener("error", () => {
-    poster.src = generatedPosterDataUrl(movie);
-  });
+  poster.onerror = () => applyPosterFallback(poster, movie);
+  {
+    const pu = (movie.poster_url || "").trim();
+    if (pu) poster.src = pu; else applyPosterFallback(poster, movie);
+  }
 
   const details = document.createElement("div");
   details.className = "ai-featured-details";
@@ -5379,18 +6053,11 @@ function updateYearDisplay(year) {
 
 function updateResultsCount(shown, total, yearLabel = null) {
   if (!resultsCountEl) return;
-  if (total === 0) {
-    resultsCountEl.innerHTML = "";
-    return;
-  }
+  // Infinite scroll buffers as you go — no "Load All", just a count that climbs.
+  if (loadAllBtn) loadAllBtn.style.display = "none";
+  if (!total) { resultsCountEl.innerHTML = ""; return; }
   const label = yearLabel ? ` from <strong>${yearLabel}</strong>` : "";
-  if (shown < total) {
-    resultsCountEl.innerHTML = `Showing <strong>${shown}</strong> of <strong>${total}</strong> movies${label}`;
-    if (loadAllBtn) loadAllBtn.style.display = "inline-block";
-  } else {
-    resultsCountEl.innerHTML = `<strong>${total}</strong> movies${label}`;
-    if (loadAllBtn) loadAllBtn.style.display = "none";
-  }
+  resultsCountEl.innerHTML = `<strong>${shown}</strong> movies${label}`;
 }
 
 function applyYearFilter(yearFrom, yearTo) {
@@ -5449,20 +6116,34 @@ if (yearSlider) {
   yearSlider.max = MAX_YEAR;
   yearSlider.value = CURRENT_YEAR;
 }
-// Default to all years (no filter) but display current year on slider
+// Default to all years (no filter) — show "All Years" so it's clear nothing is filtered
 selectedYear = null;
-updateYearDisplay(CURRENT_YEAR);
+updateYearDisplay(null);
 if (yearFromEl) yearFromEl.value = "";
 if (yearToEl) yearToEl.value = "";
 
 if (loadAllBtn) {
-  loadAllBtn.addEventListener("click", () => {
-    // Render all remaining cards
-    while (renderedRecommendationCount < currentRecommendations.length) {
-      appendRecommendationBatch();
-    }
+  let loadingAll = false;
+  loadAllBtn.addEventListener("click", async () => {
+    if (loadingAll) return;
+    loadingAll = true;
+    const orig = loadAllBtn.textContent;
+    loadAllBtn.disabled = true;
     const yearLabel = selectedYear || null;
+    // Render remaining cards in chunks, yielding to the browser between each so
+    // loading hundreds of poster cards doesn't freeze the page.
+    while (renderedRecommendationCount < currentRecommendations.length) {
+      const before = renderedRecommendationCount;
+      appendRecommendationBatch();
+      if (renderedRecommendationCount === before) break; // safety: no progress
+      loadAllBtn.textContent = `Loading ${renderedRecommendationCount}/${currentRecommendations.length}…`;
+      updateResultsCount(renderedRecommendationCount, currentRecommendations.length, yearLabel);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
     updateResultsCount(renderedRecommendationCount, currentRecommendations.length, yearLabel);
+    loadAllBtn.disabled = false;
+    loadAllBtn.textContent = orig;
+    loadingAll = false;
   });
 }
 
@@ -5941,8 +6622,8 @@ if (justAddedSyncBtn) {
     loadMovieOfTheDay(),
   ]);
 
-  // Load recommendations in background (don't block)
-  loadRecommendations();
+  // Default view: the full movie catalog by year, buffered in as you scroll.
+  loadGeneratedPosters().finally(() => loadCatalog(true));
 
   // Load suggested moods
   loadSuggestedMoods();
@@ -5952,6 +6633,36 @@ if (justAddedSyncBtn) {
 
   // Initialize smart sticky sidebar
   initSmartStickySidebar();
+
+  // Start the top AI-poster job tracker (shows what 🎨 is doing).
+  startPosterTracker();
+
+  // Full-catalog year browse
+  const ybBtn = document.getElementById("year-browse-btn");
+  const ybInput = document.getElementById("year-browse-input");
+  const ybClose = document.getElementById("yb-close");
+  const ybLimitToggle = document.getElementById("yb-limit-toggle");
+  const ySlider = document.getElementById("year-slider");
+  if (ybInput && ySlider && !ybInput.value) ybInput.value = ySlider.value;
+  const ybToDl = document.getElementById("yb-to-downloadable");
+  ybBtn?.addEventListener("click", () => openYearBrowse(ybInput.value || (ySlider && ySlider.value)));
+  ybInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") openYearBrowse(ybInput.value); });
+  ybClose?.addEventListener("click", closeYearBrowse);
+  ybLimitToggle?.addEventListener("click", () => {
+    const expanded = _yb.maxPerYear !== YB_EXPANDED_PER_YEAR;
+    _yb.maxPerYear = expanded ? YB_EXPANDED_PER_YEAR : YB_DEFAULT_PER_YEAR;
+    ybLimitToggle.classList.toggle("active", expanded);
+    ybLimitToggle.setAttribute("aria-pressed", String(expanded));
+    ybLimitToggle.textContent = expanded ? "✓ Top 1000 / year" : "Top 1000 / year";
+    const browseOpen = !document.getElementById("year-browse-overlay").hidden;
+    if (browseOpen) openYearBrowse(_yb.startYear || _yb.year || ybInput?.value || CURRENT_YEAR);
+  });
+  // "Downloadable" toggle: leave the all-films cascade for the recommendations
+  // (movies you can actually grab).
+  ybToDl?.addEventListener("click", closeYearBrowse);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !document.getElementById("year-browse-overlay").hidden) closeYearBrowse();
+  });
 })();
 
 // Smart sticky sidebar - sticks at top when scrolling up, bottom when scrolling down

@@ -4,7 +4,10 @@ import re
 import logging
 from typing import Any
 
+import json
+
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app import state
@@ -94,8 +97,67 @@ async def chat_status() -> dict:
     """Check if AI chat is available."""
     llm = await state.get_llm_client()
     if llm and llm.available:
-        return {"available": True, "provider": llm.provider}
+        return {"available": True, "provider": llm.provider, "model": llm.model}
     return {"available": False, "provider": None}
+
+
+CHAT_SYSTEM_PROMPT = (
+    "You are a friendly and knowledgeable movie assistant. You help users discover films, "
+    "provide recommendations, discuss cinema, and answer questions about movies, directors, "
+    "actors, and the film industry. Keep responses concise but informative. Use a conversational tone. "
+    'When mentioning specific movies, always format them as: "Title" (Year). Example: "Inception" (2010).'
+)
+
+
+def _build_chat_prompt(payload: "ChatRequest") -> str:
+    messages = []
+    for msg in payload.history[-6:]:
+        role = msg.get("role", "user")
+        content = msg.get("content", "")
+        messages.append(f"{'User' if role == 'user' else 'Assistant'}: {content}")
+    messages.append(f"User: {payload.message}")
+    return "\n".join(messages) + "\nAssistant:"
+
+
+@router.post("/api/chat/stream")
+async def chat_with_ai_stream(payload: ChatRequest):
+    """Same answer as /api/chat, streamed as it is generated.
+
+    At ~25 tok/s a normal reply is ten seconds of blank screen when awaited
+    whole. Movie cards still need the finished text, so they are resolved after
+    the last token and sent in the closing event.
+    """
+    llm = await state.get_llm_client()
+    if not llm or not llm.available:
+        async def unavailable():
+            yield "data: " + json.dumps(
+                {"error": "AI not available. Configure Groq or Ollama in Settings."}
+            ) + "\n\n"
+        return StreamingResponse(unavailable(), media_type="text/event-stream")
+
+    prompt = _build_chat_prompt(payload)
+
+    async def events():
+        parts: list[str] = []
+        try:
+            async for piece in llm.generate_stream(prompt=prompt, system=CHAT_SYSTEM_PROMPT, web=True):
+                parts.append(piece)
+                yield "data: " + json.dumps({"delta": piece}) + "\n\n"
+            text = "".join(parts).strip()
+            movies = await _tmdb_lookup(_extract_titles_from_text(text)) if text else []
+            yield "data: " + json.dumps(
+                {"done": True, "movies": movies, "provider": llm.provider,
+                 "model": llm.model}
+            ) + "\n\n"
+        except Exception as exc:  # noqa: BLE001 - surfaced to the client
+            logger.exception("chat stream failed")
+            yield "data: " + json.dumps({"error": str(exc)}) + "\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/api/chat")
@@ -105,23 +167,11 @@ async def chat_with_ai(payload: ChatRequest) -> dict:
     if not llm or not llm.available:
         return {"response": None, "error": "AI not available. Configure Groq or Ollama in Settings."}
 
-    system_prompt = (
-        "You are a friendly and knowledgeable movie assistant. You help users discover films, "
-        "provide recommendations, discuss cinema, and answer questions about movies, directors, "
-        "actors, and the film industry. Keep responses concise but informative. Use a conversational tone. "
-        'When mentioning specific movies, always format them as: "Title" (Year). Example: "Inception" (2010).'
-    )
-
-    messages = []
-    for msg in payload.history[-6:]:
-        role = msg.get("role", "user")
-        content = msg.get("content", "")
-        messages.append(f"{'User' if role == 'user' else 'Assistant'}: {content}")
-    messages.append(f"User: {payload.message}")
-    prompt = "\n".join(messages) + "\nAssistant:"
+    system_prompt = CHAT_SYSTEM_PROMPT
+    prompt = _build_chat_prompt(payload)
 
     try:
-        response = await llm.generate(prompt=prompt, system=system_prompt, max_tokens=500)
+        response = await llm.generate(prompt=prompt, system=system_prompt, max_tokens=500, web=True)
         text = response.strip()
         titles = _extract_titles_from_text(text)
         movies = await _tmdb_lookup(titles)
@@ -223,7 +273,8 @@ async def ai_chat(payload: AIChatRequest) -> AIChatResponse:
         )
 
     try:
-        response = await llm.generate(prompt=user_prompt, system=system_prompt, max_tokens=300)
+        response = await llm.generate(prompt=user_prompt, system=system_prompt, max_tokens=300,
+                                      web=not is_usenet_query)
         text = response.strip()
         # Extract movie titles from LLM text and look up TMDB posters
         titles = _extract_titles_from_text(text)

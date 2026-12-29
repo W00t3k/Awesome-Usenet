@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-import random
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -100,10 +100,14 @@ def _build_release_calendar(
             source_keys = _movie_source_keys(movie, agent_name)
             if required_sources and source_keys.isdisjoint(required_sources):
                 continue
-            key = f"{movie.title.strip().lower()}::{movie.year if movie.year is not None else 'na'}::{release_date}"
+            # One row per film. Sources disagree on dates (US vs. international);
+            # the "releases" agent carries the US date, so its date wins.
+            key = f"{movie.title.strip().lower()}::{movie.year if movie.year is not None else 'na'}"
             if key not in merged:
                 merged[key] = {"title": movie.title, "year": movie.year, "release_date": release_date, "poster_url": movie.poster_url, "sources": set(source_keys)}
             else:
+                if agent_name == "releases":
+                    merged[key]["release_date"] = release_date
                 merged[key]["sources"] = merged[key]["sources"].union(source_keys)
                 if not merged[key].get("poster_url") and movie.poster_url:
                     merged[key]["poster_url"] = movie.poster_url
@@ -352,48 +356,48 @@ async def infer_moods_for_user(user_id: str) -> dict:
 
 @router.get("/api/movie-of-the-day")
 async def get_movie_of_the_day(user_id: str = Query(default="default")) -> dict:
-    llm = await state.get_llm_client()
-    if llm and llm.available:
+    featured_date = date.today()
+    movies = []
+    for filename, source in (
+        ("oscars_best_picture.json", "Oscar Best Picture Winner"),
+        ("cannes_palme_dor.json", "Cannes Palme d’Or Winner"),
+    ):
         try:
-            award_type = random.choice(["Oscar Best Picture", "Cannes Palme d'Or"])
-            decade_start = random.choice([1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020])
-            decade_end = min(decade_start + 9, 2025)
-            prompt = f"""Pick ONE {award_type} winner from {decade_start}-{decade_end}.
+            entries = json.loads((project_root / "data" / filename).read_text())
+        except (OSError, ValueError):
+            logger.warning("Could not load featured films from %s", filename)
+            continue
+        for entry in entries:
+            title = entry.get("winner") or entry.get("title")
+            if title:
+                movies.append({
+                    "title": title,
+                    "year": entry.get("year"),
+                    "nominees": entry.get("nominees", []),
+                    "award_year": entry.get("year"),
+                    "source": source,
+                })
 
-Return ONLY valid JSON (no markdown, no code blocks):
-{{"title": "Movie Title", "year": 1999, "director": "Director Name", "overview": "2-3 sentence description of why this film is significant", "genres": ["Drama", "Genre2"], "source": "{award_type} Winner"}}"""
-            response = await llm.generate(prompt=prompt, system="You are a film expert. Return only valid JSON, no other text.", max_tokens=300)
-            response = response.strip()
-            if response.startswith("```"):
-                response = response.split("```")[1]
-                if response.startswith("json"):
-                    response = response[4:]
-            response = response.strip()
-            movie_data = json.loads(response)
-            movie_data["tagline"] = "Today's Featured Film"
-            if state.poster_lookup_client and not movie_data.get("poster_url"):
-                try:
-                    poster_url = await state.poster_lookup_client.poster_for(title=movie_data.get("title", ""), year=movie_data.get("year"))
-                    if poster_url:
-                        movie_data["poster_url"] = poster_url
-                except Exception as exc:
-                    logger.warning(f"Poster lookup failed: {exc}")
-            return {"ok": True, "movie": movie_data}
-        except Exception as exc:
-            logger.warning(f"LLM movie-of-the-day failed: {exc}")
+    if not movies:
+        return {"ok": False, "movie": None}
 
-    try:
-        oscar_data_path = project_root / "data/oscars_best_picture.json"
-        if oscar_data_path.exists():
-            oscar_movies = json.loads(oscar_data_path.read_text())
-            if oscar_movies:
-                movie = random.choice(oscar_movies)
-                title = movie.get("winner") or movie.get("title", "Unknown")
-                return {"ok": True, "movie": {"title": title, "year": movie.get("year"), "overview": f"Oscar Best Picture Winner {movie.get('year')}", "genres": ["Drama"], "source": "Oscar Best Picture Winner", "tagline": "Today's Featured Film"}}
-    except Exception:
-        pass
-
-    return {"ok": False, "movie": None}
+    movie = movies[featured_date.toordinal() % len(movies)]
+    if state.poster_lookup_client:
+        try:
+            details = await asyncio.wait_for(
+                state.poster_lookup_client.lookup(title=movie["title"], year=movie["year"]),
+                timeout=4,
+            )
+            if details:
+                for key in ("poster_url", "overview", "genres", "director", "release_date"):
+                    if details.get(key):
+                        movie[key] = details[key]
+                release_date = movie.get("release_date")
+                if release_date and (released := _parse_date_query(release_date)):
+                    movie["year"] = released.year
+        except Exception:
+            logger.debug("Featured film poster unavailable", exc_info=True)
+    return {"ok": True, "movie": movie, "date": featured_date.isoformat()}
 
 
 @router.get("/api/cache/stats")
@@ -415,11 +419,13 @@ async def get_movies_by_year(
 ) -> dict:
     if year < limits.min_year or year > limits.get_max_year():
         return {"ok": False, "error": "Invalid year", "movies": [], "total": 0}
-    all_movies = await state.swarm.fetch_movies_for_year(year)
-    start_idx = (page - 1) * per_page
-    page_movies = all_movies[start_idx: start_idx + per_page]
+    offset = (page - 1) * per_page
+    page_movies, total = await state.swarm.fetch_movies_for_year_page(
+        year=year, offset=offset, limit=per_page
+    )
     return {
-        "ok": True, "year": year, "page": page, "per_page": per_page, "total": len(all_movies),
+        "ok": True, "year": year, "page": page, "per_page": per_page, "total": total,
+        "has_more": offset + len(page_movies) < total,
         "movies": [{"movie_id": m.movie_id, "title": m.title, "year": m.year, "poster_url": m.poster_url, "overview": m.overview, "release_date": m.release_date, "source_tags": m.source_tags, "rottentomatoes_score": m.rottentomatoes_score} for m in page_movies],
     }
 

@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import httpx
 
 
 class OllamaClient:
-    def __init__(self, base_url: str, model: str, timeout_seconds: float = 60.0):
+    def __init__(self, base_url: str, model: str, timeout_seconds: float = 120.0,
+                 keep_alive: str = "4h"):
         self._base_url = base_url.rstrip("/")
         self._model = model
         self._timeout = httpx.Timeout(timeout_seconds)
+        self._keep_alive = keep_alive
 
     async def list_models(self) -> list[dict]:
         async with httpx.AsyncClient(timeout=self._timeout) as client:
@@ -50,6 +53,42 @@ class OllamaClient:
         payload = response.json()
         return self._extract_model_names(payload.get("models", []) or [])
 
+    async def generate_stream(self, prompt: str, system: str | None = None):
+        """Yield response text as ollama produces it.
+
+        The model runs at ~25 tok/s, so a 300-token answer is 12 seconds of a
+        blank screen when the response is awaited whole. Streaming puts the
+        first words on screen in well under a second.
+        """
+        body: dict[str, Any] = {
+            "model": self._model,
+            "prompt": prompt,
+            "stream": True,
+            "think": False,
+            "options": {"num_ctx": 4096},
+            "keep_alive": self._keep_alive,
+        }
+        if system:
+            body["system"] = system
+
+        async with httpx.AsyncClient(timeout=self._timeout) as client:
+            async with client.stream(
+                "POST", f"{self._base_url}/api/generate", json=body
+            ) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except ValueError:
+                        continue
+                    piece = chunk.get("response") or ""
+                    if piece:
+                        yield piece
+                    if chunk.get("done"):
+                        return
+
     async def generate(
         self,
         prompt: str,
@@ -60,6 +99,13 @@ class OllamaClient:
             "model": self._model,
             "prompt": prompt,
             "stream": stream,
+            # Reasoning models burn most of their wall time on thinking tokens
+            # this app never displays. Measured 18.9s -> 1.8s with it off.
+            "think": False,
+            "options": {"num_ctx": 4096},
+            # Without this ollama drops the model after 5 idle minutes and the
+            # next message pays a full 18GB reload.
+            "keep_alive": self._keep_alive,
         }
         if system:
             body["system"] = system

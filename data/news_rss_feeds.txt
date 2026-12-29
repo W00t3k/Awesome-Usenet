@@ -1,0 +1,128 @@
+Adam's recovered Tidbyt RSS feeds
+===================================
+
+[Hacker News]
+Hacker News (hacker_news)
+  https://news.ycombinator.com/rss
+
+[WIRED]
+Most Recent Stories (main)
+  https://www.wired.com/feed/rss
+Technology (technology)
+  https://www.wired.com/feed/category/technology/latest/rss
+Business (business)
+  https://www.wired.com/feed/category/business/latest/rss
+Culture (culture)
+  https://www.wired.com/feed/category/culture/latest/rss
+Science (science)
+  https://www.wired.com/feed/category/science/latest/rss
+Security (security)
+  https://www.wired.com/feed/category/security/latest/rss
+Ideas (ideas)
+  https://www.wired.com/feed/category/ideas/latest/rss
+Gear (gear)
+  https://www.wired.com/feed/category/gear/latest/rss
+Backchannel (backchannel)
+  https://www.wired.com/feed/channel/backchannel/latest/rss
+WIRED Guides (wired_guides)
+  https://www.wired.com/feed/tag/wired-guide/latest/rss
+
+[NPR]
+Top Stories (1002)
+  https://feeds.npr.org/1002/rss.xml
+News (1001)
+  https://feeds.npr.org/1001/rss.xml
+National (1003)
+  https://feeds.npr.org/1003/rss.xml
+World (1004)
+  https://feeds.npr.org/1004/rss.xml
+Business (1006)
+  https://feeds.npr.org/1006/rss.xml
+Science (1007)
+  https://feeds.npr.org/1007/rss.xml
+Culture (1008)
+  https://feeds.npr.org/1008/rss.xml
+Politics (1014)
+  https://feeds.npr.org/1014/rss.xml
+Economy (1017)
+  https://feeds.npr.org/1017/rss.xml
+Technology (1019)
+  https://feeds.npr.org/1019/rss.xml
+Research News (1024)
+  https://feeds.npr.org/1024/rss.xml
+Environment (1025)
+  https://feeds.npr.org/1025/rss.xml
+Space (1026)
+  https://feeds.npr.org/1026/rss.xml
+Books (1032)
+  https://feeds.npr.org/1032/rss.xml
+Music (1039)
+  https://feeds.npr.org/1039/rss.xml
+Movies (1045)
+  https://feeds.npr.org/1045/rss.xml
+
+[The Verge]
+Android (android)
+  https://www.theverge.com/rss/android/index.xml
+Apple (apple)
+  https://www.theverge.com/rss/apple/index.xml
+Apps (apps)
+  https://www.theverge.com/rss/apps/index.xml
+Climate Change (climate)
+  https://www.theverge.com/rss/climate-change/index.xml
+Cryptocurrency (crypto)
+  https://www.theverge.com/rss/cryptocurrency/index.xml
+Creators (creators)
+  https://www.theverge.com/rss/creators/index.xml
+Cybersecurity (cybersecurity)
+  https://www.theverge.com/rss/cyber-security/index.xml
+Deals (deals)
+  https://www.theverge.com/rss/good-deals/index.xml
+Decoder (decoder)
+  https://www.theverge.com/rss/decoder-podcast-with-nilay-patel/index.xml
+Elon Musk (elon_musk)
+  https://www.theverge.com/rss/elon-musk/index.xml
+Facebook (facebook)
+  https://www.theverge.com/rss/facebook/index.xml
+Film (film)
+  https://www.theverge.com/rss/film/index.xml
+Gadgets (gadgets)
+  https://www.theverge.com/rss/gadgets/index.xml
+Gaming (gaming)
+  https://www.theverge.com/rss/games/index.xml
+Google (google)
+  https://www.theverge.com/rss/google/index.xml
+Hot Pod (hot_pod)
+  https://www.theverge.com/rss/hot-pod-newsletter/index.xml
+How To (how_to)
+  https://www.theverge.com/rss/how-to/index.xml
+Meta (meta)
+  https://www.theverge.com/rss/meta/index.xml
+Microsoft (microsoft)
+  https://www.theverge.com/rss/microsoft/index.xml
+Policy (policy)
+  https://www.theverge.com/rss/policy/index.xml
+Reviews (reviews)
+  https://www.theverge.com/rss/reviews/index.xml
+Samsung (samsung)
+  https://www.theverge.com/rss/samsung/index.xml
+Science (science)
+  https://www.theverge.com/rss/science/index.xml
+Space (space)
+  https://www.theverge.com/rss/space/index.xml
+Streaming Wars (streaming)
+  https://www.theverge.com/rss/streaming-wars/index.xml
+Tesla (tesla)
+  https://www.theverge.com/rss/tesla/index.xml
+The Vergecast (the_vergecast)
+  https://www.theverge.com/rss/the-vergecast/index.xml
+TikTok (tiktok)
+  https://www.theverge.com/rss/tiktok/index.xml
+Transportation (transportation)
+  https://www.theverge.com/rss/transportation/index.xml
+TV Shows (tv_shows)
+  https://www.theverge.com/rss/tv/index.xml
+Twitter (twitter)
+  https://www.theverge.com/rss/twitter/index.xml
+YouTube (youtube)
+  https://www.theverge.com/rss/youtube/index.xml

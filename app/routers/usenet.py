@@ -255,6 +255,119 @@ def format_usenet_results(results: dict[str, list[dict]]) -> str:
     return "\n".join(lines)
 
 
+# ── Poster fallback ─────────────────────────────────────────────────────────────
+
+_PLACEHOLDER_PALETTES = [
+    ("#1e293b", "#0f172a"), ("#3b1e2e", "#1a0f14"), ("#1e3a2e", "#0f1a14"),
+    ("#2e2a3b", "#14121a"), ("#3b331e", "#1a160f"), ("#1e2f3b", "#0f171a"),
+    ("#3b1e1e", "#1a0f0f"), ("#2a3b1e", "#141a0f"),
+]
+
+
+def _placeholder_svg(title: str, year: int | None) -> str:
+    """Deterministic typographic poster card for titles with no real cover."""
+    title = (title or "Untitled").strip()
+    h = 0
+    for ch in title.lower():
+        h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+    c1, c2 = _PLACEHOLDER_PALETTES[h % len(_PLACEHOLDER_PALETTES)]
+    # Wrap title to ~14 chars/line, max 4 lines.
+    words, lines, cur = title.split(), [], ""
+    for w in words:
+        if len(cur) + len(w) + 1 > 14 and cur:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = f"{cur} {w}".strip()
+    if cur:
+        lines.append(cur)
+    lines = lines[:4]
+    line_h = 34
+    block_top = 225 - ((len(lines) - 1) * line_h) / 2
+    tspans = "".join(
+        f'<tspan x="150" y="{block_top + i * line_h:.0f}">{html_lib.escape(ln)}</tspan>'
+        for i, ln in enumerate(lines)
+    )
+    yr = (
+        f'<text x="150" y="300" text-anchor="middle" fill="#ffffff" fill-opacity="0.55" '
+        f'font-family="monospace" font-size="18">{year}</text>' if year else ""
+    )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450" '
+        f'viewBox="0 0 300 450" preserveAspectRatio="xMidYMid slice">'
+        f'<defs><linearGradient id="g" x1="0" y1="0" x2="0.4" y2="1">'
+        f'<stop offset="0" stop-color="{c1}"/><stop offset="1" stop-color="{c2}"/>'
+        f'</linearGradient></defs>'
+        f'<rect width="300" height="450" fill="url(#g)"/>'
+        f'<rect x="12" y="12" width="276" height="426" fill="none" '
+        f'stroke="#ffffff" stroke-opacity="0.12" rx="10"/>'
+        f'<text x="150" y="70" text-anchor="middle" fill="#ffffff" fill-opacity="0.25" '
+        f'font-family="serif" font-size="34">☷</text>'
+        f'<text text-anchor="middle" fill="#ffffff" '
+        f'font-family="Georgia, serif" font-weight="700" font-size="26">{tspans}</text>{yr}'
+        f'<text x="150" y="420" text-anchor="middle" fill="#ffffff" fill-opacity="0.35" '
+        f'font-family="monospace" font-size="10" letter-spacing="2">NO COVER ART</text>'
+        f'</svg>'
+    )
+
+
+@router.get("/api/poster")
+async def get_poster(title: str = Query(...), year: int | None = Query(default=None)):
+    """Resolve a cover, always returning an image (safe as an <img> fallback).
+
+    Order: previously-generated AI art -> real cover via the lookup chain ->
+    for a *real movie with no cover anywhere*, auto-queue mflux art and serve a
+    typographic card for now (the generated art is picked up on the next load).
+    Non-movies (no metadata found) get the card only — never AI art.
+    """
+    from starlette.responses import RedirectResponse, Response
+    from app.routers.posters import poster_path_if_generated, enqueue_generation
+
+    title = title.strip()
+
+    # 1. AI art already generated for this title? Serve it.
+    if title:
+        existing = poster_path_if_generated(title, year)
+        if existing:
+            return RedirectResponse(existing, status_code=307)
+
+    # 2. Real cover from the lookup chain (+ capture metadata to classify).
+    info: dict | None = None
+    if title:
+        try:
+            client = PosterLookupClient(
+                timeout_seconds=settings.source_timeout_seconds,
+                tmdb_api_key=settings.tmdb_api_key,
+                fanart_api_key=settings.fanart_api_key,
+                memory_store=state.memory_store,
+            )
+            info = await client.lookup(title, year)
+        except Exception:
+            info = None
+
+    if info and info.get("poster_url"):
+        return RedirectResponse(info["poster_url"], status_code=307)
+
+    # 3. No cover. If it's a real movie (chain found metadata), auto-generate art
+    #    once; otherwise it's likely not a movie -> card only, no generation.
+    looks_like_movie = bool(
+        info and (info.get("overview") or info.get("genres") or info.get("release_date"))
+    )
+    if looks_like_movie and title:
+        try:
+            genres = info.get("genres") if isinstance(info.get("genres"), list) else []
+            enqueue_generation(title, year, genres)
+        except Exception:
+            pass
+
+    svg = _placeholder_svg(title, year)
+    return Response(
+        content=svg,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "no-store"},  # so the AI art replaces the card next load
+    )
+
+
 # ── Routes ─────────────────────────────────────────────────────────────────────
 
 @router.get("/api/usenet/releases")

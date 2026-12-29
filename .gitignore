@@ -7,6 +7,8 @@ __pycache__/
 
 # Environment
 .env
+.env.*
+!.env.example
 
 # Logs & PIDs
 *.log
@@ -43,3 +45,16 @@ htmlcov/
 data/memory.db*
 data/models/
 data/posters/
+data/certs/
+*.bak
+*.bak*
+.server*.pid
+
+# Generated health check output
+data/health_report.json
+data/health_history.log
+data/health_chart*.png
+
+# Local scratch / planning
+/app.py
+/tasks/

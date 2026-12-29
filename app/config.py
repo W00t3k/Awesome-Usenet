@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     # FanArt.tv (poster images)
     fanart_api_key: str | None = Field(default=None, alias="FANART_API_KEY")
 
+    # OMDb (poster fallback)
+    omdb_api_key: str | None = Field(default=None, alias="OMDB_API_KEY")
+
     # ntfy.sh push notifications
     ntfy_topic: str | None = Field(default=None, alias="NTFY_TOPIC")
     ntfy_base_url: str = Field(default="https://ntfy.sh", alias="NTFY_BASE_URL")
@@ -100,15 +103,21 @@ class Settings(BaseSettings):
     trakt_client_id: str | None = Field(default=None, alias="TRAKT_CLIENT_ID")
     trakt_access_token: str | None = Field(default=None, alias="TRAKT_ACCESS_TOKEN")
 
+    # Local MLX server (mlx-vlm, OpenAI-compatible; shared with the local chat page)
+    mlx_base_url: str | None = Field(default=None, alias="MLX_BASE_URL")
+    mlx_model: str = Field(default="", alias="MLX_MODEL")
+    # Self-hosted SearXNG used by the local AI for web search
+    searxng_url: str | None = Field(default="http://127.0.0.1:8888", alias="SEARXNG_URL")
+
     # Ollama (local, optional)
     ollama_base_url: str | None = Field(default=None, alias="OLLAMA_BASE_URL")
-    ollama_model: str = Field(default="llama3.2:1b", alias="OLLAMA_MODEL")
+    ollama_model: str = Field(default="qwen38-uncensored:latest", alias="OLLAMA_MODEL")
 
     # Groq Cloud (fast inference, free tier)
     groq_api_key: str | None = Field(default=None, alias="GROQ_API_KEY")
     groq_model: str = Field(default="llama-3.3-70b-versatile", alias="GROQ_MODEL")
 
-    # Active LLM provider: "auto" (groq → ollama fallback), "groq", or "ollama"
+    # Active LLM provider: "auto" (mlx → groq → ollama), "mlx", "groq", or "ollama"
     llm_provider: str = Field(default="auto", alias="LLM_PROVIDER")
 
     # whisper.cpp speech-to-text (local voice search)

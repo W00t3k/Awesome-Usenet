@@ -99,6 +99,53 @@ class TMDBClient:
             page += 1
         return all_movies
 
+    async def discover_movies_page(
+        self, year: int, page: int, sort_by: str = "popularity.desc"
+    ) -> dict[str, Any]:
+        """Fetch ONE TMDB discover page (20 movies) for a year, with totals.
+
+        Enables true on-demand pagination through the full catalog without
+        pulling every page up front.
+        """
+        extra: dict[str, Any] = {
+            "primary_release_year": year,
+            "sort_by": sort_by,
+            "page": max(1, page),
+            "include_adult": "false",
+            "include_video": "false",
+        }
+        kwargs = self._request_kwargs(extra)
+        payload = await self._http.get_json(f"{self.BASE_URL}/discover/movie", **kwargs)
+        return {
+            "results": payload.get("results", []),
+            "total_results": payload.get("total_results", 0),
+            "total_pages": payload.get("total_pages", 1),
+        }
+
+    async def upcoming_releases(
+        self, date_from: str, date_to: str, region: str = "US", max_pages: int = 10
+    ) -> list[dict]:
+        """Movies releasing in `region` between two YYYY-MM-DD dates (theatrical,
+        digital or physical), most popular first. Each row's release_date is the
+        regional date TMDB matched."""
+        movies: list[dict] = []
+        for page in range(1, max_pages + 1):
+            kwargs = self._request_kwargs({
+                "region": region,
+                "release_date.gte": date_from,
+                "release_date.lte": date_to,
+                "with_release_type": "2|3|4|5",
+                "sort_by": "popularity.desc",
+                "include_adult": "false",
+                "include_video": "false",
+                "page": page,
+            })
+            payload = await self._http.get_json(f"{self.BASE_URL}/discover/movie", **kwargs)
+            movies.extend(payload.get("results", []))
+            if page >= payload.get("total_pages", 1):
+                break
+        return movies
+
     async def discover_movies(
         self,
         year_from: int | None = None,

@@ -112,7 +112,7 @@ NZBGEEK_API_KEY=
 
 # Optional DrunkenSlug integration
 DRUNKENSLUG_BASE_URL=https://drunkenslug.com/api
-DRUNKENSLUG_API_KEY=REMOVED_SECRET
+DRUNKENSLUG_API_KEY=
 
 # Groq (free tier)
 GROQ_API_KEY=$groq_api_key
@@ -120,7 +120,7 @@ GROQ_MODEL=llama-3.3-70b-versatile
 
 # Local AI (Ollama)
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.3:70b-instruct-q4_K_M
+OLLAMA_MODEL=qwen3.8:27b-mlx
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 

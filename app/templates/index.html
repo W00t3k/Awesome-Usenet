@@ -11,7 +11,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@400;600;700;800&family=Outfit:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css?v=20260504b" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261120-featured" />
     <link rel="manifest" href="/static/manifest.json" />
     <meta name="theme-color" content="#7c3aed" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -324,14 +324,10 @@
         <main class="main">
           <div id="now-downloading" class="now-downloading hidden"></div>
 
-          <section class="hero" id="motd-section" style="display:none;">
-            <div class="hero-bg" id="hero-backdrop"></div>
-            <div class="hero-content">
-              <span class="hero-label">Movie of the Day</span>
-              <span class="motd-source-label" id="motd-source"></span>
-              <div id="motd-container" class="hero-movie-content">
-                <p class="meta">Loading...</p>
-              </div>
+          <section class="motd-section" aria-labelledby="motd-heading">
+            <h2 id="motd-heading">Movie of the Day</h2>
+            <div id="motd-container" aria-live="polite">
+              <p class="motd-status">Loading today’s film…</p>
             </div>
           </section>
 
@@ -402,6 +398,10 @@
 
             <div class="results-header" id="results-header">
               <span class="results-count" id="results-count"></span>
+              <div class="year-browse-inline">
+                <input type="number" id="year-browse-input" min="1900" max="2030" placeholder="Year" />
+                <button type="button" class="btn btn-ghost" id="year-browse-btn">🗂 All Films</button>
+              </div>
               <button type="button" class="load-all-btn" id="load-all-btn" style="display: none;">Load All</button>
             </div>
 
@@ -430,16 +430,13 @@
           </div>
           <div class="flip-card-back">
             <div class="flip-back-header">
-              <a class="trailer-poster-link" target="_blank" rel="noopener noreferrer">
-                <img class="trailer-poster-img" alt="Watch on YouTube" />
-                <span class="trailer-poster-play">▶</span>
-              </a>
               <div class="back-header-text">
                 <div class="title clickable-title"></div>
-                <div class="score-badge score back-score"></div>
+                <p class="meta back-meta"></p>
+                <div class="back-rt"></div>
               </div>
             </div>
-            <p class="meta back-meta"></p>
+            <div class="back-availability"></div>
             <div class="source-origin back-source-origin"></div>
             <ul class="source-links"></ul>
             <div class="back-text-scroll">
@@ -449,9 +446,9 @@
               <ul class="reasons"></ul>
             </div>
             <div class="movie-actions">
-              <button type="button" class="btn btn-success like">❤ Like</button>
-              <button type="button" class="btn btn-ghost download">▶ Download</button>
-              <button type="button" class="btn btn-ghost ai-poster" title="Generate AI poster with FLUX">🎨</button>
+              <button type="button" class="btn btn-success download" title="Download this movie" aria-label="Download this movie">⬇ <span>DL</span></button>
+              <button type="button" class="btn btn-ghost info-btn" title="More info" aria-label="More info">ⓘ <span>Info</span></button>
+              <button type="button" class="btn btn-ghost ai-poster" title="Generate new artwork" aria-label="Generate new artwork">✨ <span>Art</span></button>
             </div>
           </div>
         </div>
@@ -638,7 +635,7 @@
       </div>
     </div>
 
-    <script src="/static/app.js?v=20260504b" defer></script>
+    <script src="/static/app.js?v=20261120-featured" defer></script>
 
     <!-- Sidebar Collapse + Resize -->
     <script>
@@ -1046,11 +1043,16 @@
     </script>
 
     <script>
-    /* ── PWA Service Worker Registration ── */
+    /* ── Service Worker: unregister only ──
+       Caching a broken bundle caused a black page; re-registering the
+       kill-switch worker every load then caused a reload/flash loop.
+       Just clean up any leftover worker + caches, and do NOT re-register. */
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/static/sw.js').catch(() => {});
-      });
+      navigator.serviceWorker.getRegistrations()
+        .then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+      if (window.caches && caches.keys) {
+        caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
+      }
     }
 
     /* ── Dark / Light Mode Toggle ── */
@@ -1186,5 +1188,23 @@
       window._resetScroll = () => { _scrollPage = 1; _scrollLoading = false; _scrollExhausted = false; };
     })();
     </script>
+
+    <!-- Full-catalog year browse overlay -->
+    <div id="year-browse-overlay" class="yb-overlay" hidden>
+      <div class="yb-head">
+        <div class="yb-title">
+          <span class="yb-year" id="yb-year">—</span>
+          <span class="yb-count" id="yb-count"></span>
+        </div>
+        <div class="yb-controls">
+          <button type="button" class="yb-mode-btn yb-limit-toggle" id="yb-limit-toggle" aria-pressed="false">Top 1000 / year</button>
+          <button type="button" class="yb-mode-btn" id="yb-to-downloadable">📥 Downloadable</button>
+          <button type="button" class="yb-close" id="yb-close" aria-label="Close" title="Close" hidden>×</button>
+        </div>
+      </div>
+      <div class="yb-grid" id="yb-grid"></div>
+      <div class="yb-sentinel" id="yb-sentinel"></div>
+      <div class="yb-status" id="yb-status"></div>
+    </div>
   </body>
 </html>

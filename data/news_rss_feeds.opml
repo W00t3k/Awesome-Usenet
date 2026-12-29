@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<opml version="2.0">
+  <head>
+    <title>Adam's Recovered Tidbyt RSS Feeds</title>
+  </head>
+  <body>
+    <outline text="Hacker News" title="Hacker News">
+      <outline type="rss" text="Hacker News" title="Hacker News" xmlUrl="https://news.ycombinator.com/rss"/>
+    </outline>
+    <outline text="WIRED" title="WIRED">
+      <outline type="rss" text="Most Recent Stories" title="Most Recent Stories" xmlUrl="https://www.wired.com/feed/rss"/>
+      <outline type="rss" text="Technology" title="Technology" xmlUrl="https://www.wired.com/feed/category/technology/latest/rss"/>
+      <outline type="rss" text="Business" title="Business" xmlUrl="https://www.wired.com/feed/category/business/latest/rss"/>
+      <outline type="rss" text="Culture" title="Culture" xmlUrl="https://www.wired.com/feed/category/culture/latest/rss"/>
+      <outline type="rss" text="Science" title="Science" xmlUrl="https://www.wired.com/feed/category/science/latest/rss"/>
+      <outline type="rss" text="Security" title="Security" xmlUrl="https://www.wired.com/feed/category/security/latest/rss"/>
+      <outline type="rss" text="Ideas" title="Ideas" xmlUrl="https://www.wired.com/feed/category/ideas/latest/rss"/>
+      <outline type="rss" text="Gear" title="Gear" xmlUrl="https://www.wired.com/feed/category/gear/latest/rss"/>
+      <outline type="rss" text="Backchannel" title="Backchannel" xmlUrl="https://www.wired.com/feed/channel/backchannel/latest/rss"/>
+      <outline type="rss" text="WIRED Guides" title="WIRED Guides" xmlUrl="https://www.wired.com/feed/tag/wired-guide/latest/rss"/>
+    </outline>
+    <outline text="NPR" title="NPR">
+      <outline type="rss" text="Top Stories" title="Top Stories" xmlUrl="https://feeds.npr.org/1002/rss.xml"/>
+      <outline type="rss" text="News" title="News" xmlUrl="https://feeds.npr.org/1001/rss.xml"/>
+      <outline type="rss" text="National" title="National" xmlUrl="https://feeds.npr.org/1003/rss.xml"/>
+      <outline type="rss" text="World" title="World" xmlUrl="https://feeds.npr.org/1004/rss.xml"/>
+      <outline type="rss" text="Business" title="Business" xmlUrl="https://feeds.npr.org/1006/rss.xml"/>
+      <outline type="rss" text="Science" title="Science" xmlUrl="https://feeds.npr.org/1007/rss.xml"/>
+      <outline type="rss" text="Culture" title="Culture" xmlUrl="https://feeds.npr.org/1008/rss.xml"/>
+      <outline type="rss" text="Politics" title="Politics" xmlUrl="https://feeds.npr.org/1014/rss.xml"/>
+      <outline type="rss" text="Economy" title="Economy" xmlUrl="https://feeds.npr.org/1017/rss.xml"/>
+      <outline type="rss" text="Technology" title="Technology" xmlUrl="https://feeds.npr.org/1019/rss.xml"/>
+      <outline type="rss" text="Research News" title="Research News" xmlUrl="https://feeds.npr.org/1024/rss.xml"/>
+      <outline type="rss" text="Environment" title="Environment" xmlUrl="https://feeds.npr.org/1025/rss.xml"/>
+      <outline type="rss" text="Space" title="Space" xmlUrl="https://feeds.npr.org/1026/rss.xml"/>
+      <outline type="rss" text="Books" title="Books" xmlUrl="https://feeds.npr.org/1032/rss.xml"/>
+      <outline type="rss" text="Music" title="Music" xmlUrl="https://feeds.npr.org/1039/rss.xml"/>
+      <outline type="rss" text="Movies" title="Movies" xmlUrl="https://feeds.npr.org/1045/rss.xml"/>
+    </outline>
+    <outline text="The Verge" title="The Verge">
+      <outline type="rss" text="Android" title="Android" xmlUrl="https://www.theverge.com/rss/android/index.xml"/>
+      <outline type="rss" text="Apple" title="Apple" xmlUrl="https://www.theverge.com/rss/apple/index.xml"/>
+      <outline type="rss" text="Apps" title="Apps" xmlUrl="https://www.theverge.com/rss/apps/index.xml"/>
+      <outline type="rss" text="Climate Change" title="Climate Change" xmlUrl="https://www.theverge.com/rss/climate-change/index.xml"/>
+      <outline type="rss" text="Cryptocurrency" title="Cryptocurrency" xmlUrl="https://www.theverge.com/rss/cryptocurrency/index.xml"/>
+      <outline type="rss" text="Creators" title="Creators" xmlUrl="https://www.theverge.com/rss/creators/index.xml"/>
+      <outline type="rss" text="Cybersecurity" title="Cybersecurity" xmlUrl="https://www.theverge.com/rss/cyber-security/index.xml"/>
+      <outline type="rss" text="Deals" title="Deals" xmlUrl="https://www.theverge.com/rss/good-deals/index.xml"/>
+      <outline type="rss" text="Decoder" title="Decoder" xmlUrl="https://www.theverge.com/rss/decoder-podcast-with-nilay-patel/index.xml"/>
+      <outline type="rss" text="Elon Musk" title="Elon Musk" xmlUrl="https://www.theverge.com/rss/elon-musk/index.xml"/>
+      <outline type="rss" text="Facebook" title="Facebook" xmlUrl="https://www.theverge.com/rss/facebook/index.xml"/>
+      <outline type="rss" text="Film" title="Film" xmlUrl="https://www.theverge.com/rss/film/index.xml"/>
+      <outline type="rss" text="Gadgets" title="Gadgets" xmlUrl="https://www.theverge.com/rss/gadgets/index.xml"/>
+      <outline type="rss" text="Gaming" title="Gaming" xmlUrl="https://www.theverge.com/rss/games/index.xml"/>
+      <outline type="rss" text="Google" title="Google" xmlUrl="https://www.theverge.com/rss/google/index.xml"/>
+      <outline type="rss" text="Hot Pod" title="Hot Pod" xmlUrl="https://www.theverge.com/rss/hot-pod-newsletter/index.xml"/>
+      <outline type="rss" text="How To" title="How To" xmlUrl="https://www.theverge.com/rss/how-to/index.xml"/>
+      <outline type="rss" text="Meta" title="Meta" xmlUrl="https://www.theverge.com/rss/meta/index.xml"/>
+      <outline type="rss" text="Microsoft" title="Microsoft" xmlUrl="https://www.theverge.com/rss/microsoft/index.xml"/>
+      <outline type="rss" text="Policy" title="Policy" xmlUrl="https://www.theverge.com/rss/policy/index.xml"/>
+      <outline type="rss" text="Reviews" title="Reviews" xmlUrl="https://www.theverge.com/rss/reviews/index.xml"/>
+      <outline type="rss" text="Samsung" title="Samsung" xmlUrl="https://www.theverge.com/rss/samsung/index.xml"/>
+      <outline type="rss" text="Science" title="Science" xmlUrl="https://www.theverge.com/rss/science/index.xml"/>
+      <outline type="rss" text="Space" title="Space" xmlUrl="https://www.theverge.com/rss/space/index.xml"/>
+      <outline type="rss" text="Streaming Wars" title="Streaming Wars" xmlUrl="https://www.theverge.com/rss/streaming-wars/index.xml"/>
+      <outline type="rss" text="Tesla" title="Tesla" xmlUrl="https://www.theverge.com/rss/tesla/index.xml"/>
+      <outline type="rss" text="The Vergecast" title="The Vergecast" xmlUrl="https://www.theverge.com/rss/the-vergecast/index.xml"/>
+      <outline type="rss" text="TikTok" title="TikTok" xmlUrl="https://www.theverge.com/rss/tiktok/index.xml"/>
+      <outline type="rss" text="Transportation" title="Transportation" xmlUrl="https://www.theverge.com/rss/transportation/index.xml"/>
+      <outline type="rss" text="TV Shows" title="TV Shows" xmlUrl="https://www.theverge.com/rss/tv/index.xml"/>
+      <outline type="rss" text="Twitter" title="Twitter" xmlUrl="https://www.theverge.com/rss/twitter/index.xml"/>
+      <outline type="rss" text="YouTube" title="YouTube" xmlUrl="https://www.theverge.com/rss/youtube/index.xml"/>
+    </outline>
+  </body>
+</opml>

@@ -29,7 +29,7 @@ DEFAULT_URLS: dict[str, str] = {
     "drunkenslug_base_url": "https://drunkenslug.com/api",
     "usenet_base_url": "http://localhost:5076",
     "ollama_base_url": "http://localhost:11434",
-    "ollama_model": "llama3.2:1b",
+    "ollama_model": "qwen38-uncensored:latest",
 }
 
 REQUIRED_URL_FIELDS = {

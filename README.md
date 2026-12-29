@@ -67,9 +67,20 @@ All integrations are optional. If keys are missing, agents are marked `skipped` 
 
 Settings and integration tests are managed from the web app at `/integrations`.
 
+All configuration lives in `.env` (copy from `.env.example`). `.env` is git-ignored — never commit API keys or tokens.
+
+### Local LLM + web search
+
+- `LLM_PROVIDER=mlx` with `MLX_BASE_URL` (any OpenAI-compatible local server, e.g. mlx-vlm) and `MLX_MODEL` runs chat and explanations on a local model.
+- `SEARXNG_URL`: a SearXNG instance used for web search grounding in chat.
+
+### Health check
+
+`python scripts/healthcheck.py [--quiet]` checks the app and its services, writes `data/health_report.json` (also at `/api/health-report`) and appends to `data/health_history.log`. Schedule it daily with cron/launchd.
+
 ### Plex notes
 
-Use a Plex token from your server account and set `PLEX_BASE_URL`, for example `http://192.168.1.20:32400`.
+Use a Plex token from your server account and set `PLEX_BASE_URL`, for example `http://<plex-host>:32400`.
 
 #### Plex TV Station (playlist channel on TV clients)
 

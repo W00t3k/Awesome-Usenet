@@ -1,0 +1,246 @@
+{
+  "Hacker News": {
+    "hacker_news": {
+      "name": "Hacker News",
+      "url": "https://news.ycombinator.com/rss"
+    }
+  },
+  "WIRED": {
+    "main": {
+      "name": "Most Recent Stories",
+      "url": "https://www.wired.com/feed/rss"
+    },
+    "technology": {
+      "name": "Technology",
+      "url": "https://www.wired.com/feed/category/technology/latest/rss"
+    },
+    "business": {
+      "name": "Business",
+      "url": "https://www.wired.com/feed/category/business/latest/rss"
+    },
+    "culture": {
+      "name": "Culture",
+      "url": "https://www.wired.com/feed/category/culture/latest/rss"
+    },
+    "science": {
+      "name": "Science",
+      "url": "https://www.wired.com/feed/category/science/latest/rss"
+    },
+    "security": {
+      "name": "Security",
+      "url": "https://www.wired.com/feed/category/security/latest/rss"
+    },
+    "ideas": {
+      "name": "Ideas",
+      "url": "https://www.wired.com/feed/category/ideas/latest/rss"
+    },
+    "gear": {
+      "name": "Gear",
+      "url": "https://www.wired.com/feed/category/gear/latest/rss"
+    },
+    "backchannel": {
+      "name": "Backchannel",
+      "url": "https://www.wired.com/feed/channel/backchannel/latest/rss"
+    },
+    "wired_guides": {
+      "name": "WIRED Guides",
+      "url": "https://www.wired.com/feed/tag/wired-guide/latest/rss"
+    }
+  },
+  "NPR": {
+    "1002": {
+      "name": "Top Stories",
+      "url": "https://feeds.npr.org/1002/rss.xml"
+    },
+    "1001": {
+      "name": "News",
+      "url": "https://feeds.npr.org/1001/rss.xml"
+    },
+    "1003": {
+      "name": "National",
+      "url": "https://feeds.npr.org/1003/rss.xml"
+    },
+    "1004": {
+      "name": "World",
+      "url": "https://feeds.npr.org/1004/rss.xml"
+    },
+    "1006": {
+      "name": "Business",
+      "url": "https://feeds.npr.org/1006/rss.xml"
+    },
+    "1007": {
+      "name": "Science",
+      "url": "https://feeds.npr.org/1007/rss.xml"
+    },
+    "1008": {
+      "name": "Culture",
+      "url": "https://feeds.npr.org/1008/rss.xml"
+    },
+    "1014": {
+      "name": "Politics",
+      "url": "https://feeds.npr.org/1014/rss.xml"
+    },
+    "1017": {
+      "name": "Economy",
+      "url": "https://feeds.npr.org/1017/rss.xml"
+    },
+    "1019": {
+      "name": "Technology",
+      "url": "https://feeds.npr.org/1019/rss.xml"
+    },
+    "1024": {
+      "name": "Research News",
+      "url": "https://feeds.npr.org/1024/rss.xml"
+    },
+    "1025": {
+      "name": "Environment",
+      "url": "https://feeds.npr.org/1025/rss.xml"
+    },
+    "1026": {
+      "name": "Space",
+      "url": "https://feeds.npr.org/1026/rss.xml"
+    },
+    "1032": {
+      "name": "Books",
+      "url": "https://feeds.npr.org/1032/rss.xml"
+    },
+    "1039": {
+      "name": "Music",
+      "url": "https://feeds.npr.org/1039/rss.xml"
+    },
+    "1045": {
+      "name": "Movies",
+      "url": "https://feeds.npr.org/1045/rss.xml"
+    }
+  },
+  "The Verge": {
+    "android": {
+      "name": "Android",
+      "url": "https://www.theverge.com/rss/android/index.xml"
+    },
+    "apple": {
+      "name": "Apple",
+      "url": "https://www.theverge.com/rss/apple/index.xml"
+    },
+    "apps": {
+      "name": "Apps",
+      "url": "https://www.theverge.com/rss/apps/index.xml"
+    },
+    "climate": {
+      "name": "Climate Change",
+      "url": "https://www.theverge.com/rss/climate-change/index.xml"
+    },
+    "crypto": {
+      "name": "Cryptocurrency",
+      "url": "https://www.theverge.com/rss/cryptocurrency/index.xml"
+    },
+    "creators": {
+      "name": "Creators",
+      "url": "https://www.theverge.com/rss/creators/index.xml"
+    },
+    "cybersecurity": {
+      "name": "Cybersecurity",
+      "url": "https://www.theverge.com/rss/cyber-security/index.xml"
+    },
+    "deals": {
+      "name": "Deals",
+      "url": "https://www.theverge.com/rss/good-deals/index.xml"
+    },
+    "decoder": {
+      "name": "Decoder",
+      "url": "https://www.theverge.com/rss/decoder-podcast-with-nilay-patel/index.xml"
+    },
+    "elon_musk": {
+      "name": "Elon Musk",
+      "url": "https://www.theverge.com/rss/elon-musk/index.xml"
+    },
+    "facebook": {
+      "name": "Facebook",
+      "url": "https://www.theverge.com/rss/facebook/index.xml"
+    },
+    "film": {
+      "name": "Film",
+      "url": "https://www.theverge.com/rss/film/index.xml"
+    },
+    "gadgets": {
+      "name": "Gadgets",
+      "url": "https://www.theverge.com/rss/gadgets/index.xml"
+    },
+    "gaming": {
+      "name": "Gaming",
+      "url": "https://www.theverge.com/rss/games/index.xml"
+    },
+    "google": {
+      "name": "Google",
+      "url": "https://www.theverge.com/rss/google/index.xml"
+    },
+    "hot_pod": {
+      "name": "Hot Pod",
+      "url": "https://www.theverge.com/rss/hot-pod-newsletter/index.xml"
+    },
+    "how_to": {
+      "name": "How To",
+      "url": "https://www.theverge.com/rss/how-to/index.xml"
+    },
+    "meta": {
+      "name": "Meta",
+      "url": "https://www.theverge.com/rss/meta/index.xml"
+    },
+    "microsoft": {
+      "name": "Microsoft",
+      "url": "https://www.theverge.com/rss/microsoft/index.xml"
+    },
+    "policy": {
+      "name": "Policy",
+      "url": "https://www.theverge.com/rss/policy/index.xml"
+    },
+    "reviews": {
+      "name": "Reviews",
+      "url": "https://www.theverge.com/rss/reviews/index.xml"
+    },
+    "samsung": {
+      "name": "Samsung",
+      "url": "https://www.theverge.com/rss/samsung/index.xml"
+    },
+    "science": {
+      "name": "Science",
+      "url": "https://www.theverge.com/rss/science/index.xml"
+    },
+    "space": {
+      "name": "Space",
+      "url": "https://www.theverge.com/rss/space/index.xml"
+    },
+    "streaming": {
+      "name": "Streaming Wars",
+      "url": "https://www.theverge.com/rss/streaming-wars/index.xml"
+    },
+    "tesla": {
+      "name": "Tesla",
+      "url": "https://www.theverge.com/rss/tesla/index.xml"
+    },
+    "the_vergecast": {
+      "name": "The Vergecast",
+      "url": "https://www.theverge.com/rss/the-vergecast/index.xml"
+    },
+    "tiktok": {
+      "name": "TikTok",
+      "url": "https://www.theverge.com/rss/tiktok/index.xml"
+    },
+    "transportation": {
+      "name": "Transportation",
+      "url": "https://www.theverge.com/rss/transportation/index.xml"
+    },
+    "tv_shows": {
+      "name": "TV Shows",
+      "url": "https://www.theverge.com/rss/tv/index.xml"
+    },
+    "twitter": {
+      "name": "Twitter",
+      "url": "https://www.theverge.com/rss/twitter/index.xml"
+    },
+    "youtube": {
+      "name": "YouTube",
+      "url": "https://www.theverge.com/rss/youtube/index.xml"
+    }
+  }
+}

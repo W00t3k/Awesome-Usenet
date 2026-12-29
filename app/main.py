@@ -28,6 +28,7 @@ from app.services.plex_channel_schedule import PlexChannelScheduleService
 from app.services.plex_station import PlexStationService
 from app.services.recommender import Recommender
 from app.services.swarm import SwarmOrchestrator
+from app.clients.http_client import install_log_redaction
 from app.clients.llm_client import UnifiedLLMClient
 from app.clients.poster_lookup_client import PosterLookupClient
 from app.clients.tmdb_client import TMDBClient
@@ -93,7 +94,7 @@ def _build_runtime() -> tuple[MemoryStore, SwarmOrchestrator, PosterLookupClient
         CriterionAgent(dataset_path=project_root / "data/criterion_collection.json", memory_store=memory_store),
         UpcomingAgent(tmdb_api_key=settings.tmdb_api_key, timeout_seconds=settings.source_timeout_seconds, fallback_dataset_path=project_root / "data/upcoming_seed.json"),
         RottenTomatoesAgent(list_url=settings.rottentomatoes_list_url, timeout_seconds=settings.source_timeout_seconds, fallback_dataset_path=project_root / "data/rottentomatoes_seed.json"),
-        ReleasesAgent(releases_url=settings.releases_url, timeout_seconds=settings.source_timeout_seconds, fallback_dataset_path=project_root / "data/releases_seed.json"),
+        ReleasesAgent(releases_url=settings.releases_url, timeout_seconds=settings.source_timeout_seconds, fallback_dataset_path=project_root / "data/releases_seed.json", tmdb_api_key=settings.tmdb_api_key),
         PlexAgent(base_url=settings.plex_base_url, token=settings.plex_token, timeout_seconds=settings.source_timeout_seconds),
         UsenetAgent(rss_url=settings.nzbgeek_rss_url, api_key=settings.nzbgeek_api_key, timeout_seconds=settings.source_timeout_seconds),
         DrunkenSlugAgent(base_url=settings.drunkenslug_base_url, api_key=settings.drunkenslug_api_key, timeout_seconds=settings.source_timeout_seconds),
@@ -238,6 +239,7 @@ async def _lifespan(application: FastAPI):  # noqa: ARG001
     logger.info("Shutdown complete")
 
 
+install_log_redaction()  # keep indexer API keys out of the log
 app = FastAPI(title=settings.app_title, lifespan=_lifespan)
 templates = Jinja2Templates(directory=str(base_dir / "templates"))
 app.mount("/static", StaticFiles(directory=str(base_dir / "static")), name="static")
@@ -252,11 +254,11 @@ app.include_router(auth_router)
 # ── Routers ────────────────────────────────────────────────────────────────────
 
 from app.routers import pages, chat, settings_router, servers, seen  # noqa: E402
-from app.routers import usenet, downloads, plex, recommendations, admin, mcp, backup, transcribe, posters  # noqa: E402
+from app.routers import usenet, downloads, plex, recommendations, admin, mcp, backup, transcribe, posters, news  # noqa: E402
 
 pages.set_templates(templates)
 
-for _router_module in (pages, chat, settings_router, servers, seen, usenet, downloads, plex, recommendations, admin, mcp, backup, transcribe, posters):
+for _router_module in (pages, chat, settings_router, servers, seen, usenet, downloads, plex, recommendations, admin, mcp, backup, transcribe, posters, news):
     app.include_router(_router_module.router)
 
 

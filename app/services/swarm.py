@@ -24,6 +24,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _exc_message(exc: BaseException) -> str:
+    """Readable error text; some exceptions (TimeoutError, httpx.ReadTimeout) have empty str()."""
+    return str(exc) or type(exc).__name__
+
+
 # Default TTLs for different cache types (in seconds)
 DEFAULT_RECOMMENDATION_CACHE_TTL = 300  # 5 minutes
 DEFAULT_AGENT_CACHE_TTL = 300  # 5 minutes
@@ -73,6 +78,9 @@ AGENT_CACHE_TTLS: dict[str, int] = {
     "usenet": 300,
 }
 
+
+# Indexer agents fetch large XML feeds (own HTTP timeout 8s); the 3s default cuts them off.
+SLOW_AGENT_TIMEOUTS = {"drunkenslug": 10.0, "nzbgeek": 10.0}
 
 class SwarmOrchestrator:
     def __init__(
@@ -194,10 +202,11 @@ class SwarmOrchestrator:
                         "elapsed_ms": round(elapsed * 1000),
                     }
                 except Exception as e:
+                    logger.exception("swarm agent stream failed")
                     yield {
                         "agent": "unknown",
                         "status": "error",
-                        "error": str(e),
+                        "error": _exc_message(e),
                     }
 
     async def _run_single_agent(self, agent, context) -> tuple[str, SourcePayload | None, float]:
@@ -319,7 +328,7 @@ class SwarmOrchestrator:
         tasks = []
         for agent in self._agents:
             ctx = swarm_context if agent.supports_llm else basic_context
-            tasks.append(self._run_agent(agent, ctx))
+            tasks.append(self._run_agent(agent, ctx, timeout_seconds=SLOW_AGENT_TIMEOUTS.get(agent.name, 3.0)))
 
         completed = await asyncio.gather(*tasks)
         # SKIP LLM reasoning annotation - too slow
@@ -557,6 +566,63 @@ class SwarmOrchestrator:
 
         await asyncio.gather(*(enrich(m) for m in needs_enrichment[:max_items]))
 
+    @staticmethod
+    def _tmdb_movie_to_candidate(m: dict, year: int) -> MovieCandidate:
+        release = m.get("release_date") or ""
+        movie_year = int(release[:4]) if len(release) >= 4 else year
+        poster_path = m.get("poster_path")
+        poster_url = f"https://image.tmdb.org/t/p/w500{poster_path}" if poster_path else None
+        vote_avg = m.get("vote_average") or 0
+        rt_score = max(0, min(100, int(vote_avg * 10))) if vote_avg else None
+        tmdb_id = m.get("id") or 0
+        return MovieCandidate(
+            movie_id=f"tmdb-year-{tmdb_id}",
+            title=m.get("title") or "Unknown",
+            year=movie_year,
+            source_tags=["tmdb-discover", f"year-{year}"],
+            evidence=[f"TMDB discover for {year}"],
+            overview=m.get("overview") or "",
+            poster_url=poster_url,
+            release_date=release or None,
+            rottentomatoes_score=rt_score,
+            genres=[],
+        )
+
+    async def fetch_movies_for_year_page(
+        self, year: int, offset: int, limit: int, sort_by: str = "popularity.desc"
+    ) -> tuple[list[MovieCandidate], int]:
+        """Fetch a slice [offset, offset+limit) of a year's full TMDB catalog.
+
+        Only the TMDB pages (20 movies each) covering the slice are fetched, so
+        any part of the ~13k-per-year catalog is reachable in ~3 API calls.
+        Returns (candidates, total_results).
+        """
+        if not self._tmdb_client:
+            return [], 0
+        try:
+            page_size = 20
+            first_page = offset // page_size + 1
+            last_page = (offset + limit - 1) // page_size + 1
+            collected: list[dict] = []
+            total_results = 0
+            base_index = (first_page - 1) * page_size
+            for p in range(first_page, last_page + 1):
+                data = await self._tmdb_client.discover_movies_page(year, p, sort_by)
+                total_results = data.get("total_results", total_results)
+                results = data.get("results", [])
+                if not results:
+                    break
+                collected.extend(results)
+                if p >= data.get("total_pages", 1):
+                    break
+            # Slice the concatenated pages down to the exact requested window.
+            start = offset - base_index
+            window = collected[start: start + limit]
+            candidates = [self._tmdb_movie_to_candidate(m, year) for m in window]
+            return candidates, total_results
+        except Exception:  # noqa: BLE001
+            return [], 0
+
     async def fetch_movies_for_year(self, year: int, max_pages: int = 10) -> list[MovieCandidate]:
         """Fetch ALL movies from TMDB for a specific year."""
         if not self._tmdb_client:
@@ -650,6 +716,7 @@ class SwarmOrchestrator:
             )
         except Exception as exc:  # noqa: BLE001
             runtime_ms = int((time.perf_counter() - started) * 1000)
+            logger.exception("agent %s failed after %dms", agent_name, runtime_ms)
             return (
                 agent_name,
                 SourcePayload(),
@@ -659,7 +726,7 @@ class SwarmOrchestrator:
                     runtime_ms=runtime_ms,
                     item_count=0,
                     goal=self._agent_goal(agent_name, getattr(agent, "goal", None)),
-                    notes=str(exc),
+                    notes=_exc_message(exc),
                 ),
             )
 
