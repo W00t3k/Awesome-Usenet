@@ -54,6 +54,15 @@ def install_log_redaction() -> None:
 
     logging.setLogRecordFactory(factory)
 
+    # The same URLs also reach the UI and the API: swarm notes, search errors
+    # and health reports are built from str(exc). Redact at the source, for
+    # every httpx error raised anywhere in the process, so no caller can leak a
+    # key by formatting an exception.
+    def _redacted_str(self: BaseException) -> str:
+        return redact_secrets(Exception.__str__(self))
+
+    httpx.HTTPError.__str__ = _redacted_str  # type: ignore[method-assign]
+
 # Phase 4: Global shared HTTP client with connection pooling
 _shared_client: httpx.AsyncClient | None = None
 _client_lock = asyncio.Lock()
