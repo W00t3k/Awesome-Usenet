@@ -43,6 +43,7 @@ class EnrichmentService:
     async def enrich_movie(self, title: str, year: int | None) -> bool:
         """Enrich a single movie with poster, overview, and real usenet availability."""
         try:
+            self._memory_store.mark_enrich_attempt(title, year)
             cached = self._memory_store.get_movie_cache(title, year)
             # Metadata (poster/overview) is stable, but availability is not: an
             # upcoming title flips to available once a release lands. So we only

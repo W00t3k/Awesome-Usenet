@@ -3121,7 +3121,7 @@ function openMovieModal(rec) {
         const res = await fetch(url);
         const data = await res.json();
         if (data.ok && data.available) {
-          modalCheckUsenetBtn.textContent = `✓ Available (${data.result_count})`;
+          modalCheckUsenetBtn.textContent = data.result_count ? `✓ Available (${data.result_count})` : "✓ Available";
           modalCheckUsenetBtn.classList.add("btn-success");
           // Update the movie's status badge if it exists
           movie.available_on_usenet = true;

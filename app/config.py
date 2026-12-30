@@ -67,6 +67,10 @@ class Settings(BaseSettings):
         alias="NZBGEEK_RSS_URL",
     )
     nzbgeek_api_key: str | None = Field(default=None, alias="NZBGEEK_API_KEY")
+    # Where NZBGeek's Newznab API is reached. Point this at a Prowlarr indexer
+    # proxy (e.g. http://prowlarr:9696/41, with Prowlarr's API key as
+    # NZBGEEK_API_KEY) when NZBGeek's Cloudflare blocks this network.
+    nzbgeek_base_url: str = Field(default="https://api.nzbgeek.info", alias="NZBGEEK_BASE_URL")
 
     drunkenslug_base_url: str = Field(
         default="https://drunkenslug.com/api",

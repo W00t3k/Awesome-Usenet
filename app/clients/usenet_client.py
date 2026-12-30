@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import time
 from urllib.parse import urlencode, urlparse, parse_qsl, urlunparse
 from xml.etree import ElementTree
 
@@ -33,6 +35,17 @@ def fix_mojibake(text: str) -> str:
 NEWZNAB_NS = {"newznab": "http://www.newznab.com/DTD/2010/feeds/attributes/"}
 
 
+# Background availability probes run for whole catalogs. Unthrottled, they got
+# this network banned by NZBGeek's Cloudflare, so they go one at a time, spaced
+# out, remembered for a while, and pause entirely after any indexer error.
+_PROBE_SPACING_S = 5.0
+_PROBE_CACHE_TTL_S = 12 * 3600
+_PROBE_BACKOFF_S = 3600
+_probe_lock = asyncio.Lock()
+_probe_cache: dict[tuple[str, int | None], tuple[float, bool]] = {}
+_probe_state = {"last": 0.0, "paused_until": 0.0}
+
+
 async def probe_usenet_available(title: str, year: int | None) -> bool | None:
     """Return True/False if usenet actually has this movie, or None if unconfigured.
 
@@ -50,21 +63,39 @@ async def probe_usenet_available(title: str, year: int | None) -> bool | None:
     if not api_key:
         return None  # no indexer configured — caller decides how to fall back
 
+    title = fix_mojibake(title.strip())
+    key = (title.lower(), year)
+    hit = _probe_cache.get(key)
+    if hit and time.monotonic() - hit[0] < _PROBE_CACHE_TTL_S:
+        return hit[1]
+    if time.monotonic() < _probe_state["paused_until"]:
+        return None
+
     client = UsenetClient(
-        base_url="https://api.nzbgeek.info",
+        base_url=settings.nzbgeek_base_url,
         api_key=api_key,
         timeout_seconds=settings.source_timeout_seconds,
     )
-    title = fix_mojibake(title.strip())
     query = f"{title} {year}" if year else title
-    try:
-        rows = await client.movie_search(query=query, limit=60)
-        if not rows and year:  # retry without the year in case the release omits it
-            rows = await client.movie_search(query=title, limit=60)
-        return bool(rows)
-    except Exception as exc:
-        logger.warning("usenet availability probe failed for %s (%s): %s", title, year, exc)
-        return None
+    async with _probe_lock:
+        if time.monotonic() < _probe_state["paused_until"]:
+            return None
+        try:
+            rows = None
+            for q in ([query, title] if year else [query]):
+                wait = _probe_state["last"] + _PROBE_SPACING_S - time.monotonic()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                _probe_state["last"] = time.monotonic()
+                rows = await client.movie_search(query=q, limit=60)
+                if rows:  # no need for the yearless retry
+                    break
+        except Exception as exc:
+            _probe_state["paused_until"] = time.monotonic() + _PROBE_BACKOFF_S
+            logger.warning("usenet availability probe failed for %s (%s), pausing probes 1h: %s", title, year, exc)
+            return None
+    _probe_cache[key] = (time.monotonic(), bool(rows))
+    return bool(rows)
 
 
 def _human_size(size_bytes: int | None) -> str | None:

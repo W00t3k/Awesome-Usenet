@@ -126,7 +126,7 @@ async def _crawl_usenet_releases(limit: int, query: str | None = None) -> dict:
     if _rss_url and (not _rss_has_placeholder or settings.nzbgeek_api_key):
         try:
             rows = await UsenetClient(
-                base_url="https://api.nzbgeek.info",
+                base_url=settings.nzbgeek_base_url,
                 api_key=settings.nzbgeek_api_key or "",
                 timeout_seconds=settings.source_timeout_seconds,
             ).movie_rss_feed(rss_url=settings.nzbgeek_rss_url, api_key=settings.nzbgeek_api_key)
@@ -214,7 +214,7 @@ async def query_usenet_sources(search_terms: str) -> dict[str, list[dict]]:
         async def _nzbgeek() -> None:
             try:
                 rows = await UsenetClient(
-                    base_url="https://api.nzbgeek.info",
+                    base_url=settings.nzbgeek_base_url,
                     api_key=settings.nzbgeek_api_key or "",
                     timeout_seconds=10.0,
                 ).movie_search(query=search_terms, limit=5)
@@ -501,26 +501,15 @@ async def check_usenet_availability(
     title: str = Query(...),
     year: int | None = Query(default=None),
 ) -> dict:
-    api_key = settings.nzbgeek_api_key or ""
-    if not api_key and settings.nzbgeek_rss_url:
-        match = re.search(r'(?:apikey|r)=([^&]+)', settings.nzbgeek_rss_url)
-        if match:
-            api_key = match.group(1)
-    if not api_key:
-        return {"ok": False, "available": False, "message": "NZBGeek API key not configured"}
-    try:
-        client = UsenetClient(base_url="https://api.nzbgeek.info", api_key=api_key, timeout_seconds=settings.source_timeout_seconds)
-        search_query = title.strip()
-        if year:
-            search_query = f"{search_query} {year}"
-        rows = await client.movie_search(query=search_query, limit=60)
-        if not rows and year:
-            rows = await client.movie_search(query=title.strip(), limit=60)
-        result_count = len(rows) if isinstance(rows, list) else 0
-        return {"ok": True, "available": result_count > 0, "result_count": result_count,
-                "title": title, "year": year, "checked_at": datetime.now(UTC).isoformat()}
-    except Exception as exc:
-        return {"ok": False, "available": False, "message": str(exc)}
+    # Shares the throttled, cached probe with background enrichment, so a page
+    # of cards can't burst the indexer.
+    from app.clients.usenet_client import probe_usenet_available
+
+    available = await probe_usenet_available(title, year)
+    if available is None:
+        return {"ok": False, "available": False, "message": "Usenet check unavailable right now"}
+    return {"ok": True, "available": available, "title": title, "year": year,
+            "checked_at": datetime.now(UTC).isoformat()}
 
 
 @router.get("/api/releases/{title}")
@@ -538,7 +527,7 @@ async def get_releases_for_movie(title: str, year: int | None = Query(default=No
     if settings.nzbgeek_api_key:
         try:
             results = await UsenetClient(
-                base_url="https://api.nzbgeek.info", api_key=settings.nzbgeek_api_key,
+                base_url=settings.nzbgeek_base_url, api_key=settings.nzbgeek_api_key,
                 timeout_seconds=settings.source_timeout_seconds,
             ).movie_search(query=search_query, limit=50)
             for item in results:
@@ -594,6 +583,11 @@ async def get_releases_for_movie(title: str, year: int | None = Query(default=No
         "releases": unique_releases[:30], "total_found": len(unique_releases),
         "errors": errors if errors else None,
     }
+
+
+def _nzbgeek_proxied() -> bool:
+    """True when NZBGeek is reached through a proxy such as Prowlarr."""
+    return "nzbgeek.info" not in (settings.nzbgeek_base_url or "").lower()
 
 
 def _nzbgeek_error(exc: Exception) -> str:
@@ -758,9 +752,20 @@ async def _fetch_nzbgeek_movies(limit: int = 100) -> list[dict]:
         return []
 
     async def fetch_new_movies_rss() -> list[dict]:
-        client = UsenetClient(base_url="https://api.nzbgeek.info", api_key=api_key, timeout_seconds=settings.source_timeout_seconds)
-        movies_url = f"https://api.nzbgeek.info/rss?t=new_movies&limit={limit}&r={api_key}"
+        client = UsenetClient(base_url=settings.nzbgeek_base_url, api_key=api_key, timeout_seconds=settings.source_timeout_seconds)
+        if _nzbgeek_proxied():
+            movies_url = f"{settings.nzbgeek_base_url.rstrip('/')}/api?t=search&cat=2000&limit={limit}&apikey={api_key}"
+        else:
+            movies_url = f"https://api.nzbgeek.info/rss?t=new_movies&limit={limit}&r={api_key}"
         return await client.movie_rss_feed(rss_url=movies_url, api_key=api_key)
+
+    if _nzbgeek_proxied():
+        # The key is the proxy's, not NZBGeek's: never send it to nzbgeek.info.
+        try:
+            return await fetch_new_movies_rss()
+        except Exception as exc:
+            logger.warning(f"NZBGeek new_movies via proxy failed: {exc}")
+            return []
 
     try:
         http = HTTPClient(timeout_seconds=settings.source_timeout_seconds)

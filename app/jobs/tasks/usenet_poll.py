@@ -45,7 +45,7 @@ async def _async_poll() -> dict:
     if settings.nzbgeek_rss_url and settings.nzbgeek_api_key:
         try:
             client = UsenetClient(
-                base_url="https://api.nzbgeek.info",
+                base_url=settings.nzbgeek_base_url,
                 api_key=settings.nzbgeek_api_key,
                 timeout_seconds=settings.source_timeout_seconds,
             )

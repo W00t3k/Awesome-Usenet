@@ -319,7 +319,7 @@ async def test_integration(payload: IntegrationTestRequest) -> dict:
                 return {"ok": False, "integration": integration, "message": "NZBGEEK_RSS_URL missing"}
             if (("{API_KEY}" in values["nzbgeek_rss_url"] or "${API_KEY}" in values["nzbgeek_rss_url"]) and not values["nzbgeek_api_key"]):
                 return {"ok": False, "integration": integration, "message": "NZBGEEK_API_KEY missing"}
-            rows = await UsenetClient(base_url="https://api.nzbgeek.info", api_key=values["nzbgeek_api_key"] or "", timeout_seconds=settings.source_timeout_seconds).movie_rss_feed(rss_url=values["nzbgeek_rss_url"], api_key=values["nzbgeek_api_key"])
+            rows = await UsenetClient(base_url=settings.nzbgeek_base_url, api_key=values["nzbgeek_api_key"] or "", timeout_seconds=settings.source_timeout_seconds).movie_rss_feed(rss_url=values["nzbgeek_rss_url"], api_key=values["nzbgeek_api_key"])
             return {"ok": True, "integration": integration, "message": f"NZBGeek RSS reachable ({len(rows)} items)"}
 
         if integration == "drunkenslug":

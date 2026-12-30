@@ -264,6 +264,13 @@ class MemoryStore:
         if "google_id" not in columns:
             conn.execute("ALTER TABLE users ADD COLUMN google_id TEXT")
 
+        # Migration: remember when enrichment last tried a title, so titles that
+        # never get a poster are retried daily instead of in a tight loop.
+        cursor = conn.execute("PRAGMA table_info(movie_cache)")
+        if "attempted_at" not in {row[1] for row in cursor.fetchall()}:
+            conn.execute("ALTER TABLE movie_cache ADD COLUMN attempted_at TEXT")
+            conn.execute("UPDATE movie_cache SET attempted_at = enriched_at")
+
         # Create indexes that may not exist
         conn.execute("CREATE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)")
@@ -958,14 +965,23 @@ class MemoryStore:
                  release_date, rt_score, 1 if available_usenet else 0),
             )
 
+    def mark_enrich_attempt(self, title: str, year: int | None) -> None:
+        """Record that enrichment tried this title just now."""
+        with self._transaction() as conn:
+            conn.execute(
+                "UPDATE movie_cache SET attempted_at = datetime('now') WHERE title_key = ?",
+                (self._movie_key(title, year),),
+            )
+
     def get_unenriched_movies(self, limit: int = 100) -> list[dict]:
         """Get movies that need enrichment (missing poster or overview)."""
         with self._connect() as conn:
             rows = conn.execute(
                 """
                 SELECT title_key, title, year FROM movie_cache
-                WHERE poster_url IS NULL OR overview IS NULL
-                ORDER BY enriched_at ASC
+                WHERE (poster_url IS NULL OR overview IS NULL)
+                  AND (attempted_at IS NULL OR attempted_at < datetime('now', '-1 day'))
+                ORDER BY attempted_at IS NOT NULL, attempted_at ASC
                 LIMIT ?
                 """,
                 (limit,),
