@@ -4148,47 +4148,65 @@ function applyClientFilters(recommendations) {
 }
 
 async function loadMovieOfTheDay() {
-  const container = document.getElementById("motd-container");
-  if (!container) return;
+  const motdSection = document.getElementById("motd-section");
+  const motdContainer = document.getElementById("motd-container");
+  const motdSource = document.getElementById("motd-source");
+
+  if (!motdSection || !motdContainer) return;
 
   try {
-    const response = await fetch("/api/movie-of-the-day", { cache: "no-store", signal: AbortSignal.timeout(12000) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const { ok, movie } = await response.json();
-    if (!ok || !movie?.title) throw new Error("Featured film unavailable");
+    const res = await fetch("/api/movie-of-the-day");
+    if (!res.ok) return;
 
-    const overview = movie.overview === `${movie.source} (${movie.year})` ? "" : movie.overview;
-    container.innerHTML = `
-      <article class="motd-card">
-        <div class="motd-poster"><img alt="" decoding="async"></div>
-        <div class="motd-info">
-          <div class="motd-meta">${[movie.year, movie.source].filter(Boolean).map(escapeXml).join(" · ")}</div>
-          <h3 class="motd-title">${escapeXml(movie.title)}</h3>
-          ${overview ? `<p class="motd-overview">${escapeXml(overview)}</p>` : ""}
-          <div class="motd-actions">
-            <button class="btn btn-sm" type="button" data-motd="details">Movie details <span aria-hidden="true">→</span></button>
-            <button class="btn btn-sm btn-primary" type="button" data-motd="download">\u25B6 Download</button>
-          </div>
+    const data = await res.json();
+    if (!data.ok || !data.movie) return;
+
+    const movie = data.movie;
+    motdSection.style.display = "block";
+    if (motdSource) motdSource.textContent = movie.source || "";
+
+    motdContainer.innerHTML = `
+      <div class="motd-card" style="cursor: pointer;">
+        <div class="motd-poster">
+          ${movie.poster_url
+            ? `<img src="${movie.poster_url}" alt="${movie.title}" loading="lazy" />`
+            : `<div class="motd-no-poster">🎬</div>`
+          }
         </div>
-      </article>
+        <div class="motd-info">
+          <h3 class="motd-title">${movie.title} <span class="motd-year">(${movie.year || ""})</span></h3>
+          <p class="motd-tagline">${movie.tagline || ""}</p>
+          <p class="motd-overview">${movie.overview || ""}</p>
+          ${movie.genres?.length ? `<div class="motd-genres">${movie.genres.map(g => `<span class="genre-tag">${g}</span>`).join("")}</div>` : ""}
+          ${movie.director ? `<p class="motd-director"><strong>Director:</strong> ${movie.director}</p>` : ""}
+          ${movie.nominees?.length ? `<p class="motd-nominees"><strong>Also nominated:</strong> ${movie.nominees.slice(0, 4).join(", ")}</p>` : ""}
+        </div>
+      </div>
     `;
-    const poster = container.querySelector(".motd-poster img");
-    poster.onerror = () => applyPosterFallback(poster, movie);
-    if (movie.poster_url) poster.src = movie.poster_url;
-    else applyPosterFallback(poster, movie);
 
-    // Same as the cards: pick a release in the quality picker.
-    container.querySelector('[data-motd="download"]').addEventListener("click", () => openQualityModal(movie));
-    container.querySelector('[data-motd="details"]').addEventListener("click", () => openMovieModal({
-      movie,
-      explanation: overview || movie.source || "",
-      reasons: movie.director ? [`Directed by ${movie.director}`] : [],
-      evidence: [],
-    }));
-  } catch (error) {
-    container.innerHTML = '<p class="motd-status">Today’s film is unavailable. <button type="button" class="btn btn-sm btn-ghost">Retry</button></p>';
-    container.querySelector("button").addEventListener("click", loadMovieOfTheDay);
-    console.warn("Failed to load movie of the day:", error);
+    // Make card clickable - open movie modal
+    const motdCard = motdContainer.querySelector(".motd-card");
+    if (motdCard) {
+      motdCard.addEventListener("click", () => {
+        const recData = {
+          movie: {
+            title: movie.title,
+            year: movie.year,
+            poster_url: movie.poster_url,
+            overview: movie.overview,
+            genres: movie.genres || [],
+            rottentomatoes_score: movie.rottentomatoes_score,
+            source: movie.source,
+          },
+          explanation: movie.overview || `${movie.source} - ${movie.year}`,
+          reasons: movie.director ? [`Directed by ${movie.director}`] : [],
+          evidence: [],
+        };
+        openMovieModal(recData);
+      });
+    }
+  } catch (e) {
+    console.warn("Failed to load movie of the day:", e);
   }
 }
 

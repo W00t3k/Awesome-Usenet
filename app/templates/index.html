@@ -11,7 +11,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@400;600;700;800&family=Outfit:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css?v=20261230-motd-dl" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261230-motd-revert" />
     <link rel="manifest" href="/static/manifest.json" />
     <meta name="theme-color" content="#7c3aed" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -324,10 +324,14 @@
         <main class="main">
           <div id="now-downloading" class="now-downloading hidden"></div>
 
-          <section class="motd-section" aria-labelledby="motd-heading">
-            <h2 id="motd-heading">Movie of the Day</h2>
-            <div id="motd-container" aria-live="polite">
-              <p class="motd-status">Loading today’s film…</p>
+          <section class="hero" id="motd-section" style="display:none;">
+            <div class="hero-bg" id="hero-backdrop"></div>
+            <div class="hero-content">
+              <span class="hero-label">Movie of the Day</span>
+              <span class="motd-source-label" id="motd-source"></span>
+              <div id="motd-container" class="hero-movie-content">
+                <p class="meta">Loading...</p>
+              </div>
             </div>
           </section>
 
@@ -635,7 +639,7 @@
       </div>
     </div>
 
-    <script src="/static/app.js?v=20261230-motd-dl2" defer></script>
+    <script src="/static/app.js?v=20261230-motd-revert" defer></script>
 
     <!-- Sidebar Collapse + Resize -->
     <script>

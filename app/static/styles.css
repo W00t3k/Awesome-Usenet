@@ -5713,75 +5713,99 @@ label {
 }
 
 /* ===== Movie of the Day ===== */
-.motd-section {
-  margin-bottom: 24px;
-}
-
-.motd-section > h2 {
-  margin: 0 0 10px;
-  font-size: 1rem;
-  font-weight: 650;
+.motd-container {
+  padding: 0;
 }
 
 .motd-card {
-  display: grid;
-  grid-template-columns: clamp(84px, 16vw, 148px) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(14px, 4vw, 38px);
-  padding: clamp(12px, 3vw, 28px);
-  background: radial-gradient(ellipse at top left, rgba(218, 153, 74, .15), transparent 65%), var(--bg-card);
+  display: flex;
+  gap: 20px;
+  padding: 16px;
+  background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg) 100%);
+  border-radius: 12px;
   border: 1px solid var(--border);
-  border-radius: 16px;
 }
 
 .motd-poster {
-  aspect-ratio: 2 / 3;
-  border-radius: 9px;
+  flex-shrink: 0;
+  width: 200px;
+  height: 300px;
+  border-radius: 8px;
   overflow: hidden;
   background: var(--bg);
 }
 
 .motd-poster img {
-  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.motd-info {
-  display: grid;
-  gap: 10px;
+.motd-no-poster {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  background: var(--bg);
 }
 
-.motd-meta, .motd-status {
-  color: var(--text-muted);
-  font-size: .85rem;
+.motd-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .motd-title {
   margin: 0;
-  font-size: clamp(1.3rem, 4vw, 2.8rem);
-  font-weight: 750;
-  line-height: 1.06;
-  letter-spacing: -.035em;
+  font-size: 1.4em;
+  color: var(--text);
+}
+
+.motd-year {
+  font-weight: normal;
+  color: var(--text-muted);
+}
+
+.motd-tagline {
+  margin: 0;
+  font-size: 0.9em;
+  color: var(--primary);
+  font-style: italic;
 }
 
 .motd-overview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  max-width: 62ch;
   margin: 0;
+  font-size: 0.9em;
   color: var(--text-muted);
-  line-height: 1.55;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.motd-actions {
-  margin-top: 3px;
+.motd-genres {
   display: flex;
+  gap: 6px;
   flex-wrap: wrap;
-  gap: 8px;
+}
+
+.motd-nominees {
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.motd-source {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  background: var(--bg);
+  border-radius: 4px;
 }
 
 .loading-indicator {
@@ -5796,9 +5820,20 @@ label {
 }
 
 @media (max-width: 600px) {
-  .motd-card { align-items: start; }
-  .motd-info { gap: 6px; }
-  .motd-overview { font-size: .85rem; }
+  .motd-card {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .motd-poster {
+    width: 180px;
+    height: 270px;
+  }
+
+  .motd-genres {
+    justify-content: center;
+  }
 }
 
 /* ===== Quality Selection Modal ===== */
