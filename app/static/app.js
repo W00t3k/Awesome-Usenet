@@ -6012,6 +6012,9 @@ async function checkAiStatus() {
       } else if (available && provider === "ollama") {
         aiStatus.textContent = "Ollama";
         aiStatus.className = "ai-status-badge connected ollama";
+      } else if (available && provider === "mlx") {
+        aiStatus.textContent = "Local";
+        aiStatus.className = "ai-status-badge connected ollama";
       } else {
         aiStatus.textContent = "Setup";
         aiStatus.className = "ai-status-badge disconnected";
@@ -6028,6 +6031,10 @@ async function checkAiStatus() {
         navPill.textContent = "🖥 Ollama";
         navPill.className = "nav-ai-provider-pill ollama";
         navPill.title = "Using local Ollama AI";
+      } else if (available && provider === "mlx") {
+        navPill.textContent = "🖥 Local AI";
+        navPill.className = "nav-ai-provider-pill ollama";
+        navPill.title = `Using the local model on this Mac mini${data.model ? ` (${data.model})` : ""}`;
       } else {
         navPill.textContent = "AI Offline";
         navPill.className = "nav-ai-provider-pill offline";
