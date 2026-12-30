@@ -4167,7 +4167,7 @@ async function loadMovieOfTheDay() {
           ${overview ? `<p class="motd-overview">${escapeXml(overview)}</p>` : ""}
           <div class="motd-actions">
             <button class="btn btn-sm" type="button" data-motd="details">Movie details <span aria-hidden="true">→</span></button>
-            <button class="btn btn-sm btn-primary" type="button" data-motd="download">Download</button>
+            <button class="btn btn-sm btn-primary" type="button" data-motd="download">\u25B6 Download</button>
           </div>
         </div>
       </article>
@@ -4177,20 +4177,8 @@ async function loadMovieOfTheDay() {
     if (movie.poster_url) poster.src = movie.poster_url;
     else applyPosterFallback(poster, movie);
 
-    const dl = container.querySelector('[data-motd="download"]');
-    dl.addEventListener("click", async () => {
-      if (dl.disabled) return;
-      dl.disabled = true;
-      dl.textContent = "…";
-      try {
-        const result = await sendDownload(movie);
-        dl.textContent = result?.status === "queued" ? "Queued" : result?.status === "exists" ? "Tracked" : "Done";
-        await loadDownloadActivity();
-      } catch {
-        dl.textContent = "Error";
-        dl.disabled = false;
-      }
-    });
+    // Same as the cards: pick a release in the quality picker.
+    container.querySelector('[data-motd="download"]').addEventListener("click", () => openQualityModal(movie));
     container.querySelector('[data-motd="details"]').addEventListener("click", () => openMovieModal({
       movie,
       explanation: overview || movie.source || "",
