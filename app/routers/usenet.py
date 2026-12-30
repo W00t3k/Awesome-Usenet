@@ -135,7 +135,7 @@ async def _crawl_usenet_releases(limit: int, query: str | None = None) -> dict:
                 if raw_title:
                     add_item("NZBGeek", raw_title, row.get("link"), row.get("pub_date"), row.get("description"))
         except Exception as exc:
-            errors.append(f"NZBGeek: {exc}")
+            errors.append(_nzbgeek_error(exc))
 
     if settings.drunkenslug_api_key:
         try:
@@ -555,7 +555,7 @@ async def get_releases_for_movie(title: str, year: int | None = Query(default=No
                     continue
                 releases.append(release_to_dict(parsed))
         except Exception as exc:
-            errors.append(f"NZBGeek: {exc}")
+            errors.append(_nzbgeek_error(exc))
 
     if settings.drunkenslug_api_key:
         try:
@@ -594,6 +594,14 @@ async def get_releases_for_movie(title: str, year: int | None = Query(default=No
         "releases": unique_releases[:30], "total_found": len(unique_releases),
         "errors": errors if errors else None,
     }
+
+
+def _nzbgeek_error(exc: Exception) -> str:
+    """NZBGeek's Cloudflare blocks this network's address (403 before the API
+    sees the key), so say that plainly instead of dumping the HTTP error."""
+    if "403" in str(exc):
+        return "NZBGeek is blocking this network right now, so these results come from DrunkenSlug."
+    return f"NZBGeek: {exc}"
 
 
 async def _fetch_nzbgeek_movies(limit: int = 100) -> list[dict]:

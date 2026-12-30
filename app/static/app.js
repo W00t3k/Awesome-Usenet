@@ -4166,7 +4166,8 @@ async function loadMovieOfTheDay() {
           <h3 class="motd-title">${escapeXml(movie.title)}</h3>
           ${overview ? `<p class="motd-overview">${escapeXml(overview)}</p>` : ""}
           <div class="motd-actions">
-            <button class="btn btn-sm" type="button">Movie details <span aria-hidden="true">→</span></button>
+            <button class="btn btn-sm" type="button" data-motd="details">Movie details <span aria-hidden="true">→</span></button>
+            <button class="btn btn-sm btn-primary" type="button" data-motd="download">Download</button>
           </div>
         </div>
       </article>
@@ -4176,7 +4177,21 @@ async function loadMovieOfTheDay() {
     if (movie.poster_url) poster.src = movie.poster_url;
     else applyPosterFallback(poster, movie);
 
-    container.querySelector("button").addEventListener("click", () => openMovieModal({
+    const dl = container.querySelector('[data-motd="download"]');
+    dl.addEventListener("click", async () => {
+      if (dl.disabled) return;
+      dl.disabled = true;
+      dl.textContent = "…";
+      try {
+        const result = await sendDownload(movie);
+        dl.textContent = result?.status === "queued" ? "Queued" : result?.status === "exists" ? "Tracked" : "Done";
+        await loadDownloadActivity();
+      } catch {
+        dl.textContent = "Error";
+        dl.disabled = false;
+      }
+    });
+    container.querySelector('[data-motd="details"]').addEventListener("click", () => openMovieModal({
       movie,
       explanation: overview || movie.source || "",
       reasons: movie.director ? [`Directed by ${movie.director}`] : [],

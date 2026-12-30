@@ -5779,6 +5779,9 @@ label {
 
 .motd-actions {
   margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .loading-indicator {
