@@ -60,6 +60,11 @@ async def probe_usenet_available(title: str, year: int | None) -> bool | None:
         match = re.search(r"(?:apikey|r)=([^&]+)", settings.nzbgeek_rss_url)
         if match:
             api_key = match.group(1)
+    base_url = settings.nzbgeek_base_url
+    if not api_key or "{" in api_key:  # unset, or only the RSS URL's {API_KEY} placeholder
+        # NZBGeek off: probe DrunkenSlug instead (same throttle and cache).
+        api_key = settings.drunkenslug_api_key or ""
+        base_url = settings.drunkenslug_base_url or "https://drunkenslug.com/api"
     if not api_key:
         return None  # no indexer configured — caller decides how to fall back
 
@@ -72,7 +77,7 @@ async def probe_usenet_available(title: str, year: int | None) -> bool | None:
         return None
 
     client = UsenetClient(
-        base_url=settings.nzbgeek_base_url,
+        base_url=base_url,
         api_key=api_key,
         timeout_seconds=settings.source_timeout_seconds,
     )
