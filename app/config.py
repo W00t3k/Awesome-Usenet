@@ -167,6 +167,19 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
+    def nzbgeek_key(self) -> str:
+        """The real NZBGeek API key, or "" when NZBGeek is off.
+
+        Falls back to a key embedded in NZBGEEK_RSS_URL, but never to its
+        {API_KEY} placeholder, which would send junk requests to NZBGeek.
+        """
+        key = (self.nzbgeek_api_key or "").strip()
+        if not key and self.nzbgeek_rss_url:
+            import re
+            match = re.search(r"(?:apikey|r)=([^&]+)", self.nzbgeek_rss_url)
+            key = match.group(1) if match else ""
+        return "" if "{" in key else key
+
 
 settings = Settings()
 limits = LimitsConfig()

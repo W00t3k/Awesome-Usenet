@@ -55,13 +55,9 @@ async def probe_usenet_available(title: str, year: int | None) -> bool | None:
     """
     from app.config import settings
 
-    api_key = settings.nzbgeek_api_key or ""
-    if not api_key and settings.nzbgeek_rss_url:
-        match = re.search(r"(?:apikey|r)=([^&]+)", settings.nzbgeek_rss_url)
-        if match:
-            api_key = match.group(1)
+    api_key = settings.nzbgeek_key()
     base_url = settings.nzbgeek_base_url
-    if not api_key or "{" in api_key:  # unset, or only the RSS URL's {API_KEY} placeholder
+    if not api_key:
         # NZBGeek off: probe DrunkenSlug instead (same throttle and cache).
         api_key = settings.drunkenslug_api_key or ""
         base_url = settings.drunkenslug_base_url or "https://drunkenslug.com/api"

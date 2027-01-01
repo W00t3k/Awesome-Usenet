@@ -5,6 +5,7 @@ import html as html_lib
 import json
 import logging
 import re
+import time
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin
@@ -210,7 +211,7 @@ async def query_usenet_sources(search_terms: str) -> dict[str, list[dict]]:
     results: dict[str, list[dict]] = {}
     tasks = []
 
-    if settings.nzbgeek_api_key or settings.nzbgeek_rss_url:
+    if settings.nzbgeek_key():
         async def _nzbgeek() -> None:
             try:
                 rows = await UsenetClient(
@@ -378,9 +379,32 @@ async def get_usenet_releases(
     return await _crawl_usenet_releases(limit=limit, query=q)
 
 
+# Latest-feed cache: one indexer fetch per poll interval, not one per page load.
+_latest_feed: dict = {"at": 0.0, "source": "", "items": []}
+
+
+async def _latest_raw_movies() -> tuple[list[dict], str]:
+    """NZBGeek GeekSeek new_movies, else DrunkenSlug's newest movie posts."""
+    if _latest_feed["items"] and time.monotonic() - _latest_feed["at"] < settings.usenet_poll_interval_minutes * 60:
+        return _latest_feed["items"], _latest_feed["source"]
+    items, source = await _fetch_nzbgeek_movies(limit=150), "nzbgeek_geekseek_new_movies"
+    if not items and settings.drunkenslug_api_key:
+        try:
+            items = await UsenetClient(
+                base_url=settings.drunkenslug_base_url, api_key=settings.drunkenslug_api_key,
+                timeout_seconds=settings.source_timeout_seconds,
+            ).movie_search(limit=100)
+            source = "drunkenslug_latest_movies"
+        except Exception as exc:
+            logger.warning(f"DrunkenSlug latest fallback failed: {exc}")
+    if items:
+        _latest_feed.update(at=time.monotonic(), source=source, items=items)
+    return items, source
+
+
 @router.get("/api/usenet/latest")
 async def get_usenet_latest(limit: int = Query(default=12, ge=1, le=50)) -> dict:
-    """Get latest new movie releases from NZBGeek GeekSeek new_movies."""
+    """Get latest new movie releases: NZBGeek GeekSeek new_movies, or DrunkenSlug when NZBGeek is down."""
     checked_at = datetime.now(UTC).isoformat()
     last_poll_row = state.memory_store.last_sync_job("usenet_poll")
     last_poll_at = (
@@ -388,14 +412,13 @@ async def get_usenet_latest(limit: int = Query(default=12, ge=1, le=50)) -> dict
         if last_poll_row else None
     )
     try:
-        raw_movies = await _fetch_nzbgeek_movies(limit=limit * 3)
-        feed_source = "nzbgeek_geekseek_new_movies"
+        raw_movies, feed_source = await _latest_raw_movies()
 
         if not raw_movies:
             return {
                 "ok": True, "releases": [], "count": 0, "checked_at": checked_at,
                 "last_poll_at": last_poll_at, "poll_interval_minutes": settings.usenet_poll_interval_minutes,
-                "feed_source": "nzbgeek_new_movies_unavailable",
+                "feed_source": "latest_movies_unavailable",
             }
 
         _poster_client = None
@@ -476,8 +499,10 @@ async def get_usenet_latest(limit: int = Query(default=12, ge=1, le=50)) -> dict
                 overview = f"{overview[:897].rstrip()}..."
             enriched.append({
                 "title": m["title"], "year": m["year"], "poster_url": m["poster_url"],
-                "overview": overview, "quality": "", "size": "", "source": "nzbgeek",
-                "pub_date": m["pub_date"], "nzbgeek_found_at": m["pub_date"] or None,
+                "overview": overview, "quality": "", "size": "", "source": feed_source.split("_")[0],
+                # The page labels pub_date as "NZBGeek Found", so DrunkenSlug posts use their own field.
+                **({"pub_date": m["pub_date"], "nzbgeek_found_at": m["pub_date"] or None}
+                   if feed_source.startswith("nzbgeek") else {"drunkenslug_found_at": m["pub_date"] or None}),
                 "official_release_date": m["official_release_date"] or None,
                 "release_name": m["raw_title"], "imdb_id": m["imdb_id"], "link": m["link"],
             })
@@ -743,11 +768,7 @@ async def _fetch_nzbgeek_movies(limit: int = 100) -> list[dict]:
             parse_with_regex()
         return rows[:max_items]
 
-    api_key = settings.nzbgeek_api_key or ""
-    if not api_key and settings.nzbgeek_rss_url:
-        match = re.search(r'(?:apikey|r)=([^&]+)', settings.nzbgeek_rss_url)
-        if match:
-            api_key = match.group(1)
+    api_key = settings.nzbgeek_key()
     if not api_key:
         return []
 
